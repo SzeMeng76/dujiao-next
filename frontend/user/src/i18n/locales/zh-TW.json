@@ -1047,6 +1047,52 @@
       "disabled": "API 已停用。",
       "toggleFailed": "操作失敗，請稍後重試。",
       "cancel": "取消"
+    },
+    "apiDocs": {
+      "title": "API 文件",
+      "subtitle": "acg-faka 共享店鋪協議",
+      "tabs": {
+        "config": "接入設定",
+        "sign": "請求簽名",
+        "endpoints": "介面一覽",
+        "examples": "呼叫範例"
+      },
+      "configTitle": "在異次元後台接入",
+      "configDesc": "在異次元後台開啟「店鋪共享 → 對接異次元」，店鋪位址填本站網域，商戶 ID 填 API Key，商戶密鑰填 API Secret。",
+      "baseUrl": "對接位址",
+      "merchantId": "商戶 ID",
+      "merchantSecret": "商戶密鑰",
+      "merchantIdHint": "即 API Key",
+      "merchantSecretHint": "即 API Secret，僅在生成時顯示一次",
+      "requestMethod": "請求方式",
+      "contentType": "內容類型",
+      "copy": "複製",
+      "copied": "已複製",
+      "configNote": "此協議僅提供人民幣計價、自動交付的商品；多規格商品按「種類」提供選擇。",
+      "signTitle": "HTTP 與請求簽名",
+      "signDesc": "所有介面使用 HTTPS POST，並以 UTF-8 的 application/x-www-form-urlencoded 提交表單。每次請求都必須在表單中帶上 app_id 與 sign。",
+      "signRule": "將除 sign 外所有非空參數按參數名升序排列，用 k=v 以 & 拼接，末尾追加 &key=API Secret，對整個字串取 MD5，得到 32 位小寫十六進位即為 sign。",
+      "endpointsTitle": "介面一覽",
+      "endpointsDesc": "所有介面均為 POST，公共參數 app_id 與 sign 必須攜帶。",
+      "legacy": "舊版相容",
+      "params": "參數",
+      "noParams": "無業務參數",
+      "examplesTitle": "呼叫範例",
+      "examplesDesc": "將網域、app_id、app_secret 替換為你的實際值。",
+      "loadFailed": "文件載入失敗，請稍後重試。",
+      "retry": "重試",
+      "close": "關閉",
+      "endpoint": {
+        "connect": "連線測試與餘額",
+        "items": "商品分類樹",
+        "item": "商品詳情",
+        "stock": "庫存查詢",
+        "valuation": "價格計算",
+        "trade": "下單採購",
+        "query": "訂單查詢",
+        "inventory": "庫存與價格（舊版）",
+        "inventoryState": "庫存校驗（舊版）"
+      }
     }
   },
   "auth": {

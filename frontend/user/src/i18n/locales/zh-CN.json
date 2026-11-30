@@ -995,6 +995,52 @@
       "disabled": "API 已禁用。",
       "toggleFailed": "操作失败，请稍后重试。",
       "cancel": "取消"
+    },
+    "apiDocs": {
+      "title": "API 文档",
+      "subtitle": "acg-faka 共享店铺协议",
+      "tabs": {
+        "config": "接入配置",
+        "sign": "请求签名",
+        "endpoints": "接口一览",
+        "examples": "调用示例"
+      },
+      "configTitle": "在异次元后台接入",
+      "configDesc": "在异次元后台打开「店铺共享 → 对接异次元」，店铺地址填本站域名，商户 ID 填 API Key，商户密钥填 API Secret。",
+      "baseUrl": "对接地址",
+      "merchantId": "商户 ID",
+      "merchantSecret": "商户密钥",
+      "merchantIdHint": "即 API Key",
+      "merchantSecretHint": "即 API Secret，仅在生成时展示一次",
+      "requestMethod": "请求方式",
+      "contentType": "内容类型",
+      "copy": "复制",
+      "copied": "已复制",
+      "configNote": "该协议仅提供人民币计价、自动交付的商品；多规格商品按「种类」提供选择。",
+      "signTitle": "HTTP 与请求签名",
+      "signDesc": "所有接口使用 HTTPS POST，并以 UTF-8 的 application/x-www-form-urlencoded 提交表单。每次请求都必须在表单中带上 app_id 和 sign。",
+      "signRule": "将除 sign 外所有非空参数按参数名升序排列，用 k=v 以 & 拼接，末尾追加 &key=API Secret，对整个字符串取 MD5，得到 32 位小写十六进制即为 sign。",
+      "endpointsTitle": "接口一览",
+      "endpointsDesc": "所有接口均为 POST，公共参数 app_id 与 sign 必须携带。",
+      "legacy": "旧版兼容",
+      "params": "参数",
+      "noParams": "无业务参数",
+      "examplesTitle": "调用示例",
+      "examplesDesc": "将域名、app_id、app_secret 替换为你的实际值。",
+      "loadFailed": "文档加载失败，请稍后重试。",
+      "retry": "重试",
+      "close": "关闭",
+      "endpoint": {
+        "connect": "连接测试与余额",
+        "items": "商品分类树",
+        "item": "商品详情",
+        "stock": "库存查询",
+        "valuation": "价格计算",
+        "trade": "下单采购",
+        "query": "订单查询",
+        "inventory": "库存与价格（旧版）",
+        "inventoryState": "库存校验（旧版）"
+      }
     }
   },
   "auth": {

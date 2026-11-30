@@ -1047,6 +1047,52 @@
       "disabled": "API disabled.",
       "toggleFailed": "Operation failed, please try again later.",
       "cancel": "Cancel"
+    },
+    "apiDocs": {
+      "title": "API Docs",
+      "subtitle": "acg-faka shared store protocol",
+      "tabs": {
+        "config": "Connection",
+        "sign": "Signing",
+        "endpoints": "Endpoints",
+        "examples": "Examples"
+      },
+      "configTitle": "Connect from the ACG admin",
+      "configDesc": "Open “Store Sharing → Connect 异次元” in the ACG admin, use this site's domain as the store address, your API Key as the merchant ID, and your API Secret as the merchant secret.",
+      "baseUrl": "Endpoint URL",
+      "merchantId": "Merchant ID",
+      "merchantSecret": "Merchant secret",
+      "merchantIdHint": "Your API Key",
+      "merchantSecretHint": "Your API Secret, shown only once when generated",
+      "requestMethod": "Method",
+      "contentType": "Content type",
+      "copy": "Copy",
+      "copied": "Copied",
+      "configNote": "This protocol only exposes CNY-priced, auto-delivered products; multi-spec products are offered as selectable options.",
+      "signTitle": "HTTP and request signing",
+      "signDesc": "All endpoints use HTTPS POST with a UTF-8 application/x-www-form-urlencoded body. Every request must include app_id and sign.",
+      "signRule": "Sort all non-empty parameters except sign by name ascending, join them as k=v with &, append &key=API Secret, then take the MD5 of the whole string. The 32-character lowercase hex digest is sign.",
+      "endpointsTitle": "Endpoints",
+      "endpointsDesc": "Every endpoint is POST and must carry the shared app_id and sign parameters.",
+      "legacy": "Legacy",
+      "params": "Params",
+      "noParams": "No business parameters",
+      "examplesTitle": "Request example",
+      "examplesDesc": "Replace the domain, app_id and app_secret with your own values.",
+      "loadFailed": "Failed to load the docs. Please try again later.",
+      "retry": "Retry",
+      "close": "Close",
+      "endpoint": {
+        "connect": "Connection test & balance",
+        "items": "Product category tree",
+        "item": "Product detail",
+        "stock": "Stock query",
+        "valuation": "Price calculation",
+        "trade": "Place purchase",
+        "query": "Order query",
+        "inventory": "Stock & price (legacy)",
+        "inventoryState": "Stock check (legacy)"
+      }
     }
   },
   "auth": {

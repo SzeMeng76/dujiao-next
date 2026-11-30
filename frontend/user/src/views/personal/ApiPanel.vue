@@ -114,7 +114,13 @@
 
               <!-- Integration guide -->
               <div class="rounded-2xl bg-secondary/60 p-4">
-                <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.apiPanel.integrationTitle') }}</div>
+                <div class="flex items-center justify-between gap-3">
+                  <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.apiPanel.integrationTitle') }}</div>
+                  <Button type="button" variant="outline" size="sm" class="gap-1.5" @click="showDocs = true">
+                    <BookOpen class="h-3.5 w-3.5" />
+                    {{ t('personalCenter.apiDocs.title') }}
+                  </Button>
+                </div>
                 <div class="mt-3 space-y-2.5">
                   <div class="flex items-start gap-3 rounded-xl bg-card/70 p-3">
                     <Badge variant="accent" size="sm" class="mt-0.5 shrink-0">acg-faka</Badge>
@@ -203,6 +209,8 @@
         </div>
       </div>
     </div>
+
+    <ApiDocsDialog v-model:visible="showDocs" :api-key="credential?.api_key || ''" />
   </div>
 </template>
 
@@ -211,8 +219,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { apiCredentialAPI } from '../../api'
 import { pageAlertVariant, pageAlertToneClass, type PageAlert } from '../../utils/alerts'
-import { AlertTriangle, XCircle, Info, Check, Key } from 'lucide-vue-next'
+import { AlertTriangle, BookOpen, XCircle, Info, Check, Key } from 'lucide-vue-next'
 import PanelHeading from '../../components/shared/PanelHeading.vue'
+import ApiDocsDialog from '../../components/ApiDocsDialog.vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -237,6 +246,7 @@ const credential = ref<CredentialData | null>(null)
 const panelAlert = ref<PageAlert | null>(null)
 const newSecret = ref('')
 const showConfirm = ref(false)
+const showDocs = ref(false)
 const hasViewedSecret = ref(false)
 
 const maskedSecret = computed(() => {
