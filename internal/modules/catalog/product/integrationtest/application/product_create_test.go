@@ -54,7 +54,7 @@ func TestProductServiceCreateRejectsParentCategoryWithChildren(t *testing.T) {
 
 // 渠道的启用状态是渠道自身的临时状态，不应影响商品白名单：
 // 启用中的渠道保留，禁用中的渠道同样保留（下单时自然不会选到），只有已删除的渠道才剔除。
-func TestProductServiceCreateKeepsInactiveButDropsDeletedPaymentChannels(t *testing.T) {
+func TestProductServiceCreateFiltersUnavailablePaymentChannels(t *testing.T) {
 	svc, db := newProductServiceForTest(t)
 
 	category := categorydomain.Category{

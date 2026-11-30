@@ -88,7 +88,7 @@ func TestProductServiceUpdateKeepsMappedProductFulfillmentUpstream(t *testing.T)
 }
 
 // 只剔除已删除的渠道；禁用中的渠道属于渠道自身的临时状态，不应被保存动作清掉。
-func TestProductServiceUpdateDropsDeletedPaymentChannels(t *testing.T) {
+func TestProductServiceUpdateFiltersUnavailablePaymentChannels(t *testing.T) {
 	svc, db := newProductServiceForTest(t)
 
 	category := categorydomain.Category{
