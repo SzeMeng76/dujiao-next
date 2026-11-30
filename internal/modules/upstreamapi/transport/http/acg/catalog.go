@@ -113,7 +113,12 @@ func (h *Handler) Item(c *gin.Context) {
 	if !ok {
 		return
 	}
-	product, options, found := h.loadProduct(form["code"])
+	// 新版客户端同时发 code 与 sharedCode；旧客户端只发 sharedCode，两者都认。
+	code := strings.TrimSpace(form["code"])
+	if code == "" {
+		code = strings.TrimSpace(form["sharedCode"])
+	}
+	product, options, found := h.loadProduct(code)
 	if !found {
 		respondError(c, msgUnavailable)
 		return
