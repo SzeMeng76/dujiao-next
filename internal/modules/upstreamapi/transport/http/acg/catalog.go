@@ -430,7 +430,7 @@ func (h *Handler) productRow(userID uint, p *productdomain.Product, options []sk
 		"introduce":          localizedText(p.ContentJSON),
 		"cover":              coverImage(p),
 		"status":             boolInt(p.IsActive),
-		"delivery_way":       1, // 自动发货
+		"delivery_way":       0, // 0=自动发货；本接口只暴露自动交付商品（人工/上游商品在 Items 已排除）
 		"draft_status":       0,
 		"draft_premium":      "0",
 		"minimum":            minimum,

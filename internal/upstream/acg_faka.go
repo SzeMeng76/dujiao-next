@@ -286,6 +286,7 @@ type acgProductRow struct {
 	CategoryID   acgNumber       `json:"category_id"`
 	Config       json.RawMessage `json:"config"`
 	Widget       json.RawMessage `json:"widget"`
+	DeliveryWay  int             `json:"delivery_way"`
 }
 
 // acgSpecConfig 商品 config 里的规格配置。
@@ -764,6 +765,12 @@ func acgToProduct(row acgProductRow, categoryID uint) (UpstreamProduct, bool) {
 	}
 	// 需要买家填写自定义字段的商品无法自动采购，直接跳过（与入站侧只收自动交付商品同口径）。
 	if acgRequiresWidgetInput(row.Widget) {
+		return UpstreamProduct{}, false
+	}
+	// 只收录卡密自动发货商品。delivery_way=1 是人工发货（含从别处代发的商品）：
+	// ACG 没有交付回调，只能等商家在后台手动填内容；共享下单还会把 contact 覆盖成
+	// 随机串，商家拿不到终端客户联系方式，自动采购会一直挂在待交付。
+	if row.DeliveryWay != 0 {
 		return UpstreamProduct{}, false
 	}
 	price := acgAmountString(row.Price)

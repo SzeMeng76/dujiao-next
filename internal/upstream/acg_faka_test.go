@@ -619,3 +619,16 @@ func TestAcgRequiresWidgetInput(t *testing.T) {
 		})
 	}
 }
+
+// 人工发货商品（delivery_way=1）不能自动采购：ACG 没有交付回调，只能等商家在
+// 后台手动填内容；共享下单还会丢弃我们传的 contact，商家联系不到终端客户。
+func TestAcgSkipsManualDeliveryProducts(t *testing.T) {
+	auto := acgProductRow{ID: "7", Code: "AUTO", Name: "自动", Price: "1", Status: 1, DeliveryWay: 0}
+	if _, ok := acgToProduct(auto, 0); !ok {
+		t.Fatal("delivery_way=0 must be accepted")
+	}
+	manual := acgProductRow{ID: "8", Code: "MANUAL", Name: "人工", Price: "1", Status: 1, DeliveryWay: 1}
+	if _, ok := acgToProduct(manual, 0); ok {
+		t.Fatal("delivery_way=1 must be skipped")
+	}
+}
