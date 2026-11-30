@@ -95,7 +95,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		}
 		costPriceAmount = minActiveCostPrice(normalizedSKUs)
 	}
-	paymentChannelIDs, err := s.filterAvailablePaymentChannelIDs(input.PaymentChannelIDs)
+	paymentChannelIDs, err := s.filterExistingPaymentChannelIDs(input.PaymentChannelIDs)
 	if err != nil {
 		return nil, err
 	}

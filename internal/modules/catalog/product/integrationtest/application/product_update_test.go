@@ -8,6 +8,7 @@ import (
 	productwrite "github.com/dujiao-next/internal/modules/catalog/product/application/write"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 
 	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
 
@@ -86,7 +87,8 @@ func TestProductServiceUpdateKeepsMappedProductFulfillmentUpstream(t *testing.T)
 	}
 }
 
-func TestProductServiceUpdateFiltersUnavailablePaymentChannels(t *testing.T) {
+// 只剔除已删除的渠道；禁用中的渠道属于渠道自身的临时状态，不应被保存动作清掉。
+func TestProductServiceUpdateDropsDeletedPaymentChannels(t *testing.T) {
 	svc, db := newProductServiceForTest(t)
 
 	category := categorydomain.Category{
@@ -130,6 +132,77 @@ func TestProductServiceUpdateFiltersUnavailablePaymentChannels(t *testing.T) {
 	}
 	if got := productdomain.DecodePaymentChannelIDs(updated.PaymentChannelIDs); len(got) != 0 {
 		t.Fatalf("expected stale-only payment channels to be cleared, got %v", got)
+	}
+}
+
+// 复现线上问题：渠道被禁用期间保存商品，商品上的渠道绑定不能被清掉，
+// 否则渠道重新启用后需要逐个商品手动重新勾选。
+func TestProductServiceUpdateKeepsDisabledPaymentChannelBinding(t *testing.T) {
+	svc, db := newProductServiceForTest(t)
+
+	category := categorydomain.Category{
+		Slug:     "disabled-channel-category",
+		NameJSON: jsonmap.JSON{"zh-CN": "disabled-channel-category"},
+	}
+	if err := db.Create(&category).Error; err != nil {
+		t.Fatalf("create category failed: %v", err)
+	}
+
+	channel := createProductTestPaymentChannel(t, db, "ToBeDisabled", true, false)
+	product := productdomain.Product{
+		CategoryID:        category.ID,
+		Slug:              "disabled-channel-product",
+		TitleJSON:         jsonmap.JSON{"zh-CN": "disabled-channel-product"},
+		PriceAmount:       money.FromDecimal(decimal.NewFromInt(10)),
+		PurchaseType:      constants.ProductPurchaseMember,
+		FulfillmentType:   constants.FulfillmentTypeAuto,
+		PaymentChannelIDs: productdomain.EncodePaymentChannelIDs([]uint{channel.ID}),
+		IsActive:          true,
+	}
+	if err := db.Create(&product).Error; err != nil {
+		t.Fatalf("create product failed: %v", err)
+	}
+
+	// 管理员禁用渠道。
+	if err := db.Model(&paymentdomain.PaymentChannel{}).Where("id = ?", channel.ID).Update("is_active", false).Error; err != nil {
+		t.Fatalf("disable channel failed: %v", err)
+	}
+
+	updateInput := func() productwrite.CreateProductInput {
+		return productwrite.CreateProductInput{
+			CategoryID:        category.ID,
+			Slug:              product.Slug,
+			TitleJSON:         map[string]interface{}{"zh-CN": "disabled-channel-product"},
+			PriceAmount:       decimal.NewFromInt(10),
+			PurchaseType:      constants.ProductPurchaseMember,
+			FulfillmentType:   constants.FulfillmentTypeAuto,
+			PaymentChannelIDs: []uint{channel.ID},
+			IsActive: func() *bool {
+				value := true
+				return &value
+			}(),
+		}
+	}
+
+	updated, err := svc.Write.Update(strconv.FormatUint(uint64(product.ID), 10), updateInput())
+	if err != nil {
+		t.Fatalf("update product failed: %v", err)
+	}
+	if got := productdomain.DecodePaymentChannelIDs(updated.PaymentChannelIDs); len(got) != 1 || got[0] != channel.ID {
+		t.Fatalf("expected disabled channel %d to stay bound after save, got %v", channel.ID, got)
+	}
+
+	// 管理员重新启用渠道，绑定应当原样可用。
+	if err := db.Model(&paymentdomain.PaymentChannel{}).Where("id = ?", channel.ID).Update("is_active", true).Error; err != nil {
+		t.Fatalf("re-enable channel failed: %v", err)
+	}
+
+	updated, err = svc.Write.Update(strconv.FormatUint(uint64(product.ID), 10), updateInput())
+	if err != nil {
+		t.Fatalf("update product failed: %v", err)
+	}
+	if got := productdomain.DecodePaymentChannelIDs(updated.PaymentChannelIDs); len(got) != 1 || got[0] != channel.ID {
+		t.Fatalf("expected re-enabled channel %d to stay bound, got %v", channel.ID, got)
 	}
 }
 

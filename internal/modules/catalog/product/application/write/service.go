@@ -151,7 +151,13 @@ type ProductSKUInput struct {
 	SortOrder               int
 }
 
-func (s *WriteService) filterAvailablePaymentChannelIDs(ids []uint) ([]uint, error) {
+// filterExistingPaymentChannelIDs 去重并剔除已删除的支付渠道 ID。
+//
+// 这里刻意不按 IsActive 过滤：商品上的渠道列表是「允许使用哪些渠道」的白名单，
+// 而渠道的启用/禁用是渠道自身的临时状态。若保存商品时按启用状态裁剪，
+// 管理员禁用渠道期间保存过的商品会被静默清掉该渠道绑定，重新启用后无法恢复。
+// 禁用中的渠道留在白名单里不会产生副作用——下单时只会从启用中的渠道里选择。
+func (s *WriteService) filterExistingPaymentChannelIDs(ids []uint) ([]uint, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -179,16 +185,14 @@ func (s *WriteService) filterAvailablePaymentChannelIDs(ids []uint) ([]uint, err
 	if err != nil {
 		return nil, err
 	}
-	activeIDs := make(map[uint]struct{}, len(channels))
+	existingIDs := make(map[uint]struct{}, len(channels))
 	for _, channel := range channels {
-		if channel.IsActive {
-			activeIDs[channel.ID] = struct{}{}
-		}
+		existingIDs[channel.ID] = struct{}{}
 	}
 
 	filtered := make([]uint, 0, len(uniqueIDs))
 	for _, id := range uniqueIDs {
-		if _, ok := activeIDs[id]; ok {
+		if _, ok := existingIDs[id]; ok {
 			filtered = append(filtered, id)
 		}
 	}

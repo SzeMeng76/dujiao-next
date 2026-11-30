@@ -57,7 +57,7 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 	product.SortOrder = input.SortOrder
 	product.Images = jsonslice.Strings(input.Images)
 	product.Tags = jsonslice.Strings(input.Tags)
-	paymentChannelIDs, err := s.filterAvailablePaymentChannelIDs(input.PaymentChannelIDs)
+	paymentChannelIDs, err := s.filterExistingPaymentChannelIDs(input.PaymentChannelIDs)
 	if err != nil {
 		return nil, err
 	}

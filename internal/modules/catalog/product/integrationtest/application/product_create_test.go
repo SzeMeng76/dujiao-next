@@ -52,7 +52,9 @@ func TestProductServiceCreateRejectsParentCategoryWithChildren(t *testing.T) {
 	}
 }
 
-func TestProductServiceCreateFiltersUnavailablePaymentChannels(t *testing.T) {
+// 渠道的启用状态是渠道自身的临时状态，不应影响商品白名单：
+// 启用中的渠道保留，禁用中的渠道同样保留（下单时自然不会选到），只有已删除的渠道才剔除。
+func TestProductServiceCreateKeepsInactiveButDropsDeletedPaymentChannels(t *testing.T) {
 	svc, db := newProductServiceForTest(t)
 
 	category := categorydomain.Category{
@@ -85,8 +87,14 @@ func TestProductServiceCreateFiltersUnavailablePaymentChannels(t *testing.T) {
 	}
 
 	got := productdomain.DecodePaymentChannelIDs(product.PaymentChannelIDs)
-	if len(got) != 1 || got[0] != activeChannel.ID {
-		t.Fatalf("expected only active payment channel %d, got %v", activeChannel.ID, got)
+	want := []uint{inactiveChannel.ID, activeChannel.ID}
+	if len(got) != len(want) {
+		t.Fatalf("expected payment channels %v, got %v", want, got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("expected payment channels %v, got %v", want, got)
+		}
 	}
 }
 

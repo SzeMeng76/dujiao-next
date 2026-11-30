@@ -240,11 +240,18 @@ const offerProductDraftRestore = async (key: string) => {
 const loadPaymentChannels = async () => {
   try {
     const res = await adminAPI.getPaymentChannels({ page: 1, page_size: 200 })
-    paymentChannels.value = (res.data?.data ?? []).filter((ch: AdminPaymentChannel) => ch.is_active)
+    paymentChannels.value = res.data?.data ?? []
   } catch {
     paymentChannels.value = []
   }
 }
+
+// 已禁用但商品仍绑定的渠道也要展示：否则管理员看不到该渠道，会误以为绑定丢失而重新勾选。
+const visiblePaymentChannels = computed(() =>
+  paymentChannels.value.filter(
+    (ch) => ch.is_active || form.payment_channel_ids.includes(ch.id)
+  )
+)
 
 const parsePaymentChannelIDs = (raw: string | number[] | null | undefined): number[] => {
   if (!raw) return []
@@ -1323,16 +1330,17 @@ watch(
             </div>
           </div>
 
-          <div v-if="paymentChannels.length > 0" class="col-span-1 md:col-span-2">
+          <div v-if="visiblePaymentChannels.length > 0" class="col-span-1 md:col-span-2">
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.paymentChannels') }}</label>
             <div class="flex flex-wrap gap-2">
-              <div v-for="ch in paymentChannels" :key="ch.id" class="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs cursor-pointer select-none" :class="form.payment_channel_ids.includes(ch.id) ? 'bg-primary/10 border-primary text-primary' : 'text-muted-foreground hover:border-primary/40'" @click="togglePaymentChannel(ch.id)">
+              <div v-for="ch in visiblePaymentChannels" :key="ch.id" class="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs cursor-pointer select-none" :class="[form.payment_channel_ids.includes(ch.id) ? 'bg-primary/10 border-primary text-primary' : 'text-muted-foreground hover:border-primary/40', ch.is_active ? '' : 'opacity-70 border-dashed']" @click="togglePaymentChannel(ch.id)">
                 <Checkbox
                   :model-value="form.payment_channel_ids.includes(ch.id)"
                   @update:model-value="() => togglePaymentChannel(ch.id)"
                   @click.stop
                 />
                 {{ ch.name }}
+                <span v-if="!ch.is_active" class="rounded border border-border px-1 py-0.5 text-[10px] leading-none text-muted-foreground">{{ t('admin.common.disabled') }}</span>
               </div>
             </div>
             <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.paymentChannelsTip') }}</p>
