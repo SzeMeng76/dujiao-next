@@ -228,6 +228,7 @@ const form = reactive({
   footer_links: [] as FooterLinkItem[],
   storefront_template: 'classic' as 'classic' | 'vault' | 'atelier',
   template_mode: 'card' as 'card' | 'list',
+  default_theme: 'dark' as 'light' | 'dark' | 'system',
   home_category_limit: 10 as number,
 })
 
@@ -484,6 +485,11 @@ const fetchSettings = async () => {
         ? rawStorefrontTemplate
         : 'classic'
 
+      const rawDefaultTheme = String(data.default_theme || 'dark').trim()
+      form.default_theme = rawDefaultTheme === 'light' || rawDefaultTheme === 'system'
+        ? rawDefaultTheme
+        : 'dark'
+
       form.home_category_limit = clampNumber(data.home_category_limit, 1, 20, 10)
     }
 
@@ -665,6 +671,7 @@ const saveSiteSettings = async () => {
       footer_links: form.footer_links,
       storefront_template: form.storefront_template,
       template_mode: form.template_mode,
+      default_theme: form.default_theme,
       home_category_limit: clampNumber(form.home_category_limit, 1, 20, 10),
     },
   }
@@ -1310,6 +1317,32 @@ onMounted(() => {
               </div>
             </Label>
           </RadioGroup>
+        </div>
+      </div>
+
+      <!-- Default theme: system / light / dark -->
+      <div class="rounded-xl border border-border bg-card">
+        <div class="flex flex-col gap-3 border-b border-border bg-muted/40 px-6 py-4">
+          <div>
+            <h2 class="text-lg font-semibold">{{ t('admin.settings.template.defaultThemeTitle') }}</h2>
+            <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.settings.template.defaultThemeSubtitle') }}</p>
+          </div>
+        </div>
+        <div class="px-6 py-6">
+          <div class="max-w-xs space-y-2">
+            <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.template.defaultThemeLabel') }}</label>
+            <Select v-model="form.default_theme">
+              <SelectTrigger class="h-10 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="dark">{{ t('admin.settings.template.themeDark') }}</SelectItem>
+                <SelectItem value="light">{{ t('admin.settings.template.themeLight') }}</SelectItem>
+                <SelectItem value="system">{{ t('admin.settings.template.themeSystem') }}</SelectItem>
+              </SelectContent>
+            </Select>
+            <p class="text-xs text-muted-foreground">{{ t('admin.settings.template.defaultThemeHint') }}</p>
+          </div>
         </div>
       </div>
 
