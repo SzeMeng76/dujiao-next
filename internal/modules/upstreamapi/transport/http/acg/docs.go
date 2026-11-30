@@ -15,10 +15,11 @@ const DocsBasePath = "/shared"
 // Endpoint 描述一个入站供货端点。
 // Key 供前端选择多语言文案；Params 只列业务参数，app_id / sign 每个请求都要带，单独说明。
 type Endpoint struct {
-	Path   string   `json:"path"`
-	Key    string   `json:"key"`
-	Params []string `json:"params"`
-	Legacy bool     `json:"legacy,omitempty"`
+	Path     string   `json:"path"`
+	Key      string   `json:"key"`
+	Params   []string `json:"params"`
+	Response string   `json:"response"`
+	Legacy   bool     `json:"legacy,omitempty"`
 }
 
 // SignDoc 描述请求签名规则。
@@ -41,15 +42,15 @@ type ProtocolDocs struct {
 // 新增/改名端点时必须同步这里，docs_test.go 会校验与 RegisterRoutes 完全一致。
 func Endpoints() []Endpoint {
 	endpoints := []Endpoint{
-		{Path: "/authentication/connect", Key: "connect", Params: []string{}},
-		{Path: "/commodity/items", Key: "items", Params: []string{}},
-		{Path: "/commodity/item", Key: "item", Params: []string{"code"}},
-		{Path: "/commodity/stock", Key: "stock", Params: []string{"code", "race"}},
-		{Path: "/commodity/valuation", Key: "valuation", Params: []string{"code", "race", "num"}},
-		{Path: "/commodity/trade", Key: "trade", Params: []string{"shared_code", "request_no", "num", "race"}},
-		{Path: "/commodity/query", Key: "query", Params: []string{"tradeNo"}},
-		{Path: "/commodity/inventory", Key: "inventory", Params: []string{"sharedCode", "race"}, Legacy: true},
-		{Path: "/commodity/inventoryState", Key: "inventoryState", Params: []string{"shared_code", "num", "race"}, Legacy: true},
+		{Path: "/authentication/connect", Key: "connect", Params: []string{}, Response: `{shopName, balance}`},
+		{Path: "/commodity/items", Key: "items", Params: []string{}, Response: `[{id, name, children:[product]}]`},
+		{Path: "/commodity/item", Key: "item", Params: []string{"code"}, Response: `{code, name, price, stock, minimum, maximum, config, ...}`},
+		{Path: "/commodity/stock", Key: "stock", Params: []string{"code", "race"}, Response: `{stock}`},
+		{Path: "/commodity/valuation", Key: "valuation", Params: []string{"code", "race", "num"}, Response: `{price}`},
+		{Path: "/commodity/trade", Key: "trade", Params: []string{"shared_code", "request_no", "num", "race"}, Response: `{url, amount, tradeNo, secret}`},
+		{Path: "/commodity/query", Key: "query", Params: []string{"tradeNo"}, Response: `{secret, widget, status}`},
+		{Path: "/commodity/inventory", Key: "inventory", Params: []string{"sharedCode", "race"}, Response: `{count, price, user_price, factory_price, delivery_way, draft_status, config}`, Legacy: true},
+		{Path: "/commodity/inventoryState", Key: "inventoryState", Params: []string{"shared_code", "num", "race"}, Response: `{state}`, Legacy: true},
 	}
 	// 保证 JSON 中始终是 [] 而不是 null，前端可以直接读取 params.length。
 	for i := range endpoints {

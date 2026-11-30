@@ -67,6 +67,11 @@ func TestDocsMetadata(t *testing.T) {
 	if len(docs.Endpoints) == 0 {
 		t.Fatal("docs must contain at least one endpoint")
 	}
+	for _, endpoint := range docs.Endpoints {
+		if endpoint.Response == "" {
+			t.Fatalf("endpoint %s is missing response shape", endpoint.Path)
+		}
+	}
 }
 
 // TestDocsEndpointsAlwaysEmitParamsArray 保证没有业务参数的端点也序列化为 []，

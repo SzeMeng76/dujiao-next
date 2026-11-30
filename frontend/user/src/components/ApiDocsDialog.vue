@@ -8,6 +8,7 @@ interface ApiDocsEndpoint {
   path: string
   key: string
   params: string[]
+  response: string
   legacy?: boolean
 }
 
@@ -234,6 +235,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
                 <p class="rounded-lg bg-secondary/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
                   {{ t('personalCenter.apiDocs.signRule') }}
                 </p>
+                <p class="rounded-lg bg-secondary/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                  {{ t('personalCenter.apiDocs.responseRule') }}
+                </p>
                 <pre class="overflow-x-auto rounded-xl bg-foreground/95 px-4 py-3 text-xs leading-relaxed text-background"><code>{{ signExample }}</code></pre>
               </section>
 
@@ -269,7 +273,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
                       </template>
                       <span v-else class="text-[11px] text-muted-foreground/70">{{ t('personalCenter.apiDocs.noParams') }}</span>
                     </div>
+                    <div v-if="endpoint.response" class="mt-1 flex flex-wrap items-center gap-2">
+                      <span class="text-[11px] text-muted-foreground/70">{{ t('personalCenter.apiDocs.response') }}</span>
+                      <code class="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">{{ endpoint.response }}</code>
+                    </div>
                   </div>
+                </div>
+
+                <div class="space-y-1.5 rounded-xl bg-secondary/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                  <p>{{ t('personalCenter.apiDocs.paramsHint') }}</p>
+                  <p>{{ t('personalCenter.apiDocs.retryHint') }}</p>
                 </div>
               </section>
 
