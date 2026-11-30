@@ -44,10 +44,13 @@ const tabs = [
   { key: 'examples' as const, label: 'personalCenter.apiDocs.tabs.examples' },
 ]
 
-const baseUrl = computed(() => {
-  if (!docs.value) return ''
-  const origin = typeof window !== 'undefined' ? window.location.origin : ''
-  return `${origin}${docs.value.base_path}`
+const origin = computed(() => (typeof window !== 'undefined' ? window.location.origin : ''))
+
+// 异次元后台要填的是站点域名：客户端会自己追加 /shared/…
+// 自行开发直连时用的前缀才是 origin + /shared。
+const requestBase = computed(() => {
+  if (!docs.value) return origin.value
+  return `${origin.value}${docs.value.base_path}`
 })
 
 const secretHint = computed(() => t('personalCenter.apiDocs.merchantSecretHint'))
@@ -85,7 +88,7 @@ const copyText = async (key: string, text: string) => {
 const endpointTitle = (key: string) => t(`personalCenter.apiDocs.endpoint.${key}`)
 
 const curlExample = computed(() => {
-  const url = baseUrl.value ? `${baseUrl.value}/commodity/items` : '<站点域名>/shared/commodity/items'
+  const url = requestBase.value ? `${requestBase.value}/commodity/items` : '<站点域名>/shared/commodity/items'
   return `curl -X POST '${url}' \\
   -d 'app_id=YOUR_APP_ID' \\
   -d 'sign=YOUR_SIGN'`
@@ -185,7 +188,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
                 <div class="overflow-hidden rounded-xl border">
                   <div
                     v-for="(row, idx) in [
-                      { key: 'baseUrl', label: 'personalCenter.apiDocs.baseUrl', value: baseUrl, copyable: true },
+                      { key: 'fillAddress', label: 'personalCenter.apiDocs.baseUrl', value: origin, copyable: true, hint: 'personalCenter.apiDocs.baseUrlHint' },
+                      { key: 'requestBase', label: 'personalCenter.apiDocs.requestBase', value: requestBase, copyable: true, hint: 'personalCenter.apiDocs.requestBaseHint' },
                       { key: 'merchantId', label: 'personalCenter.apiDocs.merchantId', value: apiKey || 'YOUR_APP_ID', copyable: !!apiKey, hint: 'personalCenter.apiDocs.merchantIdHint' },
                       { key: 'merchantSecret', label: 'personalCenter.apiDocs.merchantSecret', value: secretHint, copyable: false },
                       { key: 'method', label: 'personalCenter.apiDocs.requestMethod', value: docs.method, copyable: false },
