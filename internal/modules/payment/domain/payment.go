@@ -1,11 +1,58 @@
 package domain
 
 import (
+	"strings"
 	"time"
 
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 )
+
+// PayerIPCheckSummary 是支付异步回调 IP 一致性校验的非敏感只读摘要，供后台脱敏响应展示。
+type PayerIPCheckSummary struct {
+	Checked    bool   `json:"checked"`
+	Matched    bool   `json:"matched"`
+	ReasonCode string `json:"reason_code,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+	OrderIP    string `json:"order_ip,omitempty"`
+	PayerIP    string `json:"payer_ip,omitempty"`
+	CheckedAt  string `json:"checked_at,omitempty"`
+}
+
+// ExtractPayerIPCheck 从 ProviderPayload 中提取非敏感的付款人 IP 核验摘要。
+func ExtractPayerIPCheck(payload jsonmap.JSON) *PayerIPCheckSummary {
+	if payload == nil {
+		return nil
+	}
+	var rawMap map[string]interface{}
+	switch v := payload["payer_ip_check"].(type) {
+	case jsonmap.JSON:
+		rawMap = v
+	case map[string]interface{}:
+		rawMap = v
+	default:
+		return nil
+	}
+	checked, _ := rawMap["checked"].(bool)
+	if !checked {
+		return nil
+	}
+	matched, _ := rawMap["matched"].(bool)
+	reasonCode, _ := rawMap["reason_code"].(string)
+	reason, _ := rawMap["reason"].(string)
+	orderIP, _ := rawMap["order_ip"].(string)
+	payerIP, _ := rawMap["payer_ip"].(string)
+	checkedAt, _ := rawMap["checked_at"].(string)
+	return &PayerIPCheckSummary{
+		Checked:    true,
+		Matched:    matched,
+		ReasonCode: strings.TrimSpace(reasonCode),
+		Reason:     strings.TrimSpace(reason),
+		OrderIP:    strings.TrimSpace(orderIP),
+		PayerIP:    strings.TrimSpace(payerIP),
+		CheckedAt:  strings.TrimSpace(checkedAt),
+	}
+}
 
 // Payment 支付记录
 type Payment struct {
@@ -39,6 +86,7 @@ type Payment struct {
 	DeletedAt             *time.Time   `gorm:"index" json:"-"`                                                   // 软删除时间
 	ChannelName           string       `gorm:"-" json:"channel_name,omitempty"`                                  // 支付渠道名称（非数据库字段，JOIN 填充）
 	DisplayChannelType    string       `gorm:"-" json:"display_channel_type,omitempty"`                          // 展示用渠道类型（非数据库字段）
+	PayerIPCheck          *PayerIPCheckSummary `gorm:"-" json:"payer_ip_check,omitempty"`                       // 付款人 IP 一致性校验摘要（非数据库字段）
 }
 
 // TableName 指定表名
