@@ -256,9 +256,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-2">
                       <span class="text-xs text-muted-foreground">{{ endpointTitle(endpoint.key) }}</span>
-                      <template v-if="endpoint.params.length">
+                      <template v-if="(endpoint.params || []).length">
                         <code
-                          v-for="param in endpoint.params"
+                          v-for="param in (endpoint.params || [])"
                           :key="param"
                           class="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
                         >{{ param }}</code>

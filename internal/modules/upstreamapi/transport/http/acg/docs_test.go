@@ -1,7 +1,9 @@
 package acg
 
 import (
+	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -64,5 +66,23 @@ func TestDocsMetadata(t *testing.T) {
 	}
 	if len(docs.Endpoints) == 0 {
 		t.Fatal("docs must contain at least one endpoint")
+	}
+}
+
+// TestDocsEndpointsAlwaysEmitParamsArray 保证没有业务参数的端点也序列化为 []，
+// 而不是 null——前端直接读取 endpoint.params.length 会因此崩溃。
+func TestDocsEndpointsAlwaysEmitParamsArray(t *testing.T) {
+	for _, endpoint := range Endpoints() {
+		if endpoint.Params == nil {
+			t.Fatalf("endpoint %s has nil params; JSON would be null", endpoint.Path)
+		}
+	}
+
+	payload, err := json.Marshal(Docs())
+	if err != nil {
+		t.Fatalf("marshal docs: %v", err)
+	}
+	if strings.Contains(string(payload), `"params":null`) {
+		t.Fatalf("docs must not contain null params: %s", payload)
 	}
 }

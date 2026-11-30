@@ -40,9 +40,9 @@ type ProtocolDocs struct {
 // Endpoints 返回文档端点清单，顺序即展示顺序。
 // 新增/改名端点时必须同步这里，docs_test.go 会校验与 RegisterRoutes 完全一致。
 func Endpoints() []Endpoint {
-	return []Endpoint{
-		{Path: "/authentication/connect", Key: "connect"},
-		{Path: "/commodity/items", Key: "items"},
+	endpoints := []Endpoint{
+		{Path: "/authentication/connect", Key: "connect", Params: []string{}},
+		{Path: "/commodity/items", Key: "items", Params: []string{}},
 		{Path: "/commodity/item", Key: "item", Params: []string{"code"}},
 		{Path: "/commodity/stock", Key: "stock", Params: []string{"code", "race"}},
 		{Path: "/commodity/valuation", Key: "valuation", Params: []string{"code", "race", "num"}},
@@ -51,6 +51,13 @@ func Endpoints() []Endpoint {
 		{Path: "/commodity/inventory", Key: "inventory", Params: []string{"sharedCode", "race"}, Legacy: true},
 		{Path: "/commodity/inventoryState", Key: "inventoryState", Params: []string{"shared_code", "num", "race"}, Legacy: true},
 	}
+	// 保证 JSON 中始终是 [] 而不是 null，前端可以直接读取 params.length。
+	for i := range endpoints {
+		if endpoints[i].Params == nil {
+			endpoints[i].Params = []string{}
+		}
+	}
+	return endpoints
 }
 
 // Docs 返回完整的协议文档。
