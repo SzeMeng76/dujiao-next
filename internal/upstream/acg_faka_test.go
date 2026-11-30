@@ -2,6 +2,7 @@ package upstream
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -593,5 +594,28 @@ func TestAcgFakaHTTPError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "401") {
 		t.Fatalf("error should mention status: %v", err)
+	}
+}
+
+func TestAcgRequiresWidgetInput(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{"empty", ``, false},
+		{"null", `null`, false},
+		{"empty-array", `[]`, false},
+		{"empty-json-string", `"[]"`, false},
+		{"custom-only", `[{"type":"custom"}]`, false},
+		{"required-input", `[{"type":"input","name":"邮箱"}]`, true},
+		{"stringified-required", `"[{\"type\":\"input\",\"name\":\"邮箱\"}]"`, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := acgRequiresWidgetInput(json.RawMessage(tc.raw)); got != tc.want {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

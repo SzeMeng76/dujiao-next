@@ -285,6 +285,7 @@ type acgProductRow struct {
 	Stock        int             `json:"stock"`
 	CategoryID   acgNumber       `json:"category_id"`
 	Config       json.RawMessage `json:"config"`
+	Widget       json.RawMessage `json:"widget"`
 }
 
 // acgSpecConfig 商品 config 里的规格配置。
@@ -721,12 +722,48 @@ func (a *AcgFakaAdapter) fetchTree(ctx context.Context) ([]acgCategory, error) {
 	return tree, nil
 }
 
+// acgRequiresWidgetInput 判断商品是否要求下单时填写自定义字段。
+// widget 是 JSON 字符串或数组，元素形如 {"name":"邮箱","type":"custom|input","regex":"..."}；
+// 除 type=custom 外，其余字段在 trade 时会被上游校验/必填，我们无法替买家填写，整品跳过。
+func acgRequiresWidgetInput(raw json.RawMessage) bool {
+	text := strings.TrimSpace(string(raw))
+	if text == "" || text == "null" || text == "[]" {
+		return false
+	}
+	if strings.HasPrefix(text, `"`) {
+		var content string
+		if err := json.Unmarshal(raw, &content); err != nil {
+			return false
+		}
+		text = strings.TrimSpace(content)
+	}
+	if text == "" || text == "null" || text == "[]" {
+		return false
+	}
+	var fields []struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal([]byte(text), &fields); err != nil {
+		return false
+	}
+	for _, field := range fields {
+		if strings.TrimSpace(field.Type) != "custom" {
+			return true
+		}
+	}
+	return false
+}
+
 // acgToProduct 商品行 → 内部商品模型。
 // acg 一个商品只有一条隐式 SKU：SKU ID 复用商品 id（数字主键，本站映射表只存 uint），
 // 真正的上游商品编号 code 放在 SKUCode 里，下单时再换回去。
 func acgToProduct(row acgProductRow, categoryID uint) (UpstreamProduct, bool) {
 	id := acgUint(row.ID)
 	if id == 0 {
+		return UpstreamProduct{}, false
+	}
+	// 需要买家填写自定义字段的商品无法自动采购，直接跳过（与入站侧只收自动交付商品同口径）。
+	if acgRequiresWidgetInput(row.Widget) {
 		return UpstreamProduct{}, false
 	}
 	price := acgAmountString(row.Price)
