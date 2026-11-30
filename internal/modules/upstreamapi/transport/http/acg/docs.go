@@ -1,0 +1,76 @@
+package acg
+
+import (
+	"net/http"
+
+	"github.com/dujiao-next/internal/platform/http/response"
+
+	"github.com/gin-gonic/gin"
+)
+
+// DocsBasePath 是本站作为供货方暴露给 acg 系下游的路由前缀。
+// 与 routes.go 中共享店铺路由的挂载前缀保持一致。
+const DocsBasePath = "/shared"
+
+// Endpoint 描述一个入站供货端点。
+// Key 供前端选择多语言文案；Params 只列业务参数，app_id / sign 每个请求都要带，单独说明。
+type Endpoint struct {
+	Path   string   `json:"path"`
+	Key    string   `json:"key"`
+	Params []string `json:"params"`
+	Legacy bool     `json:"legacy,omitempty"`
+}
+
+// SignDoc 描述请求签名规则。
+type SignDoc struct {
+	Algorithm string   `json:"algorithm"`
+	Params    []string `json:"params"`
+}
+
+// ProtocolDocs 是下发给用户中心「API 文档」弹窗的协议描述。
+type ProtocolDocs struct {
+	Protocol    string     `json:"protocol"`
+	BasePath    string     `json:"base_path"`
+	Method      string     `json:"method"`
+	ContentType string     `json:"content_type"`
+	Sign        SignDoc    `json:"sign"`
+	Endpoints   []Endpoint `json:"endpoints"`
+}
+
+// Endpoints 返回文档端点清单，顺序即展示顺序。
+// 新增/改名端点时必须同步这里，docs_test.go 会校验与 RegisterRoutes 完全一致。
+func Endpoints() []Endpoint {
+	return []Endpoint{
+		{Path: "/authentication/connect", Key: "connect"},
+		{Path: "/commodity/items", Key: "items"},
+		{Path: "/commodity/item", Key: "item", Params: []string{"code"}},
+		{Path: "/commodity/stock", Key: "stock", Params: []string{"code", "race"}},
+		{Path: "/commodity/valuation", Key: "valuation", Params: []string{"code", "race", "num"}},
+		{Path: "/commodity/trade", Key: "trade", Params: []string{"shared_code", "request_no", "num", "race"}},
+		{Path: "/commodity/query", Key: "query", Params: []string{"tradeNo"}},
+		{Path: "/commodity/inventory", Key: "inventory", Params: []string{"sharedCode", "race"}, Legacy: true},
+		{Path: "/commodity/inventoryState", Key: "inventoryState", Params: []string{"shared_code", "num", "race"}, Legacy: true},
+	}
+}
+
+// Docs 返回完整的协议文档。
+func Docs() ProtocolDocs {
+	return ProtocolDocs{
+		Protocol:    "acg-faka",
+		BasePath:    DocsBasePath,
+		Method:      http.MethodPost,
+		ContentType: "application/x-www-form-urlencoded",
+		Sign: SignDoc{
+			Algorithm: "md5",
+			Params:    []string{"app_id", "sign"},
+		},
+		Endpoints: Endpoints(),
+	}
+}
+
+// DocsHandler 下发协议文档，供用户中心弹窗渲染。
+func DocsHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		response.Success(c, Docs())
+	}
+}

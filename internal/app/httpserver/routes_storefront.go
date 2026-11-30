@@ -24,6 +24,7 @@ import (
 	ticketorderadapter "github.com/dujiao-next/internal/modules/ticket/infrastructure/orderadapter"
 	ticketproductadapter "github.com/dujiao-next/internal/modules/ticket/infrastructure/productadapter"
 	tickettransport "github.com/dujiao-next/internal/modules/ticket/transport/http"
+	upstreamacg "github.com/dujiao-next/internal/modules/upstreamapi/transport/http/acg"
 	wallettransport "github.com/dujiao-next/internal/modules/wallet/transport/http"
 
 	"github.com/gin-gonic/gin"
@@ -185,6 +186,8 @@ func registerStorefrontRoutes(
 
 		// API 对接权限（用户中心）
 		apicredentialtransport.RegisterUserRoutes(user, userApiCredentialHandler)
+		// acg-faka 共享店铺协议文档（用户中心「API 文档」弹窗）
+		user.GET("/api-credential/docs", upstreamacg.DocsHandler())
 	}
 }
 
