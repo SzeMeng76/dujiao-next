@@ -114,13 +114,21 @@
 
               <!-- Integration guide -->
               <div class="rounded-2xl bg-secondary/60 p-4">
-                <div class="flex items-center justify-between gap-3">
-                  <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.apiPanel.integrationTitle') }}</div>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.apiPanel.integrationTitle') }}</div>
+                    <Badge :variant="apiReady ? 'success' : 'neutral'" size="sm">
+                      {{ apiReady ? t('personalCenter.apiPanel.apiReady') : t('personalCenter.apiPanel.apiNotReady') }}
+                    </Badge>
+                  </div>
                   <Button type="button" variant="outline" size="sm" class="gap-1.5" @click="showDocs = true">
                     <BookOpen class="h-3.5 w-3.5" />
                     {{ t('personalCenter.apiDocs.title') }}
                   </Button>
                 </div>
+                <p v-if="!apiReady" class="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  {{ t('personalCenter.apiPanel.apiNotReadyHint') }}
+                </p>
                 <div class="mt-3 space-y-2.5">
                   <div class="flex items-start gap-3 rounded-xl bg-card/70 p-3">
                     <Badge variant="accent" size="sm" class="mt-0.5 shrink-0">acg-faka</Badge>
@@ -254,6 +262,10 @@ const maskedSecret = computed(() => {
     return credential.value.api_secret_masked
   }
   return '••••••••••••'
+})
+
+const apiReady = computed(() => {
+  return credential.value?.status === 'approved' && credential.value?.is_active === true
 })
 
 const secretViewedKey = 'api_secret_viewed'
