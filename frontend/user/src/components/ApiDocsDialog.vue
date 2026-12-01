@@ -129,7 +129,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         @click.self="close"
       >
         <div class="flex max-h-[86vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl">
-          <div class="flex items-start justify-between gap-4 border-b px-6 py-5">
+          <div class="flex shrink-0 items-start justify-between gap-4 border-b px-6 py-5">
             <div class="flex items-start gap-3">
               <div class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-info/10 text-info">
                 <BookOpen class="h-5 w-5" />
@@ -151,12 +151,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
             </button>
           </div>
 
-          <div class="flex gap-1 overflow-x-auto border-b px-4">
+          <div class="flex shrink-0 gap-1 overflow-x-auto border-b px-4">
             <button
               v-for="tab in tabs"
               :key="tab.key"
               type="button"
-              class="whitespace-nowrap border-b-2 px-3 py-3 text-sm transition-colors"
+              class="flex-1 whitespace-nowrap border-b-2 px-3 py-3 text-center text-sm transition-colors"
               :class="activeTab === tab.key
                 ? 'border-primary font-medium text-primary'
                 : 'border-transparent text-muted-foreground hover:text-foreground'"
@@ -166,7 +166,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
             </button>
           </div>
 
-          <div class="min-h-[280px] flex-1 overflow-y-auto px-6 py-5">
+          <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
             <div v-if="loading" class="space-y-3">
               <div v-for="idx in 4" :key="idx" class="h-10 animate-pulse rounded-lg bg-muted"></div>
             </div>
