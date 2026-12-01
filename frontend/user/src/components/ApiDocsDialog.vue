@@ -89,14 +89,15 @@ const copyText = async (key: string, text: string) => {
 const endpointTitle = (key: string) => t(`personalCenter.apiDocs.endpoint.${key}`)
 
 const curlExample = computed(() => {
-  const url = requestBase.value ? `${requestBase.value}/commodity/items` : '<站点域名>/shared/commodity/items'
+  const host = t('personalCenter.apiDocs.curlExampleHost')
+  const url = requestBase.value ? `${requestBase.value}/commodity/items` : `<${host}>/shared/commodity/items`
   return `curl -X POST '${url}' \\
   -d 'app_id=YOUR_APP_ID' \\
   -d 'sign=YOUR_SIGN'`
 })
 
 const signExample = computed(() => {
-  return `app_id=123&code=456&num=1&key=YOUR_APP_SECRET\n\n# sign = md5(以上字符串)，取 32 位小写十六进制`
+  return `app_id=123&code=456&num=1&key=YOUR_APP_SECRET\n\n# ${t('personalCenter.apiDocs.signExampleNote')}`
 })
 
 const handleKeydown = (event: KeyboardEvent) => {
