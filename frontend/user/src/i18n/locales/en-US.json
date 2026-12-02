@@ -1040,7 +1040,7 @@
       "protocolsDesc": "The two protocols are independent; use either one or both. The same API Key / Secret pair works for both.",
       "acgName": "acg-faka shared shop",
       "acgAudience": "acg-faka sites · works out of the box",
-      "acgDesc": "In the other site's admin open \"Shared shop → Connect upstream\": set the shop address to this site's domain, the Merchant ID to your API Key and the Merchant Key to your API Secret. Only CNY-priced, auto-delivered products are offered; multi-spec products appear as selectable options.",
+      "acgDesc": "In the other site's admin open \"Shared shop → Connect upstream\": set the shop address to this site's domain, the Merchant ID to your API Key and the Merchant Key to your API Secret. Only auto-delivered products are offered; multi-spec products appear as selectable options, and amounts are returned in this site's currency.",
       "dujiaoName": "dujiao-next site connection",
       "dujiaoAudience": "dujiao-next sites · works out of the box",
       "dujiaoDesc": "In the other site's admin open \"Site connections\", pick the dujiao-next protocol and fill in this site's domain, API Key and API Secret. Products keep their original delivery type, so manual and upstream-procured orders are fulfilled later and picked up by polling.",

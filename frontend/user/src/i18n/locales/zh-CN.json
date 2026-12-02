@@ -988,7 +988,7 @@
       "protocolsDesc": "两种协议互相独立，可任选其一或同时接入；同一组 API Key / Secret 对两者都有效。",
       "acgName": "acg-faka 共享店铺",
       "acgAudience": "异次元发卡系站点 · 开箱即用",
-      "acgDesc": "对方后台「共享店铺 → 对接异次元」：店铺地址填本站域名，商户 ID 填 API Key，商户密钥填 API Secret。仅提供人民币计价、自动交付的商品，多规格按「种类」选择。",
+      "acgDesc": "对方后台「共享店铺 → 对接异次元」：店铺地址填本站域名，商户 ID 填 API Key，商户密钥填 API Secret。仅提供自动交付的商品，多规格按「种类」选择；金额按本站币种返回。",
       "dujiaoName": "dujiao-next 站点对接",
       "dujiaoAudience": "dujiao-next 站点 · 开箱即用",
       "dujiaoDesc": "对方后台「站点连接」选择 dujiao-next 协议：填入本站域名、API Key 与 API Secret。按商品原交付方式供货，人工发货与上游对接商品由下游轮询等待交付。",

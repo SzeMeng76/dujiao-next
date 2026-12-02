@@ -1040,7 +1040,7 @@
       "protocolsDesc": "兩種協議互相獨立，可任選其一或同時接入；同一組 API Key / Secret 對兩者都有效。",
       "acgName": "acg-faka 共享店鋪",
       "acgAudience": "異次元發卡系站點 · 開箱即用",
-      "acgDesc": "對方後台「共享店鋪 → 對接異次元」：店鋪地址填本站域名，商戶 ID 填 API Key，商戶密鑰填 API Secret。僅提供人民幣計價、自動交付的商品，多規格按「種類」選擇。",
+      "acgDesc": "對方後台「共享店鋪 → 對接異次元」：店鋪地址填本站域名，商戶 ID 填 API Key，商戶密鑰填 API Secret。僅提供自動交付的商品，多規格按「種類」選擇；金額按本站幣種返回。",
       "dujiaoName": "dujiao-next 站點對接",
       "dujiaoAudience": "dujiao-next 站點 · 開箱即用",
       "dujiaoDesc": "對方後台「站點連接」選擇 dujiao-next 協議：填入本站域名、API Key 與 API Secret。按商品原交付方式供貨，人工發貨與上游對接商品由下游輪詢等待交付。",

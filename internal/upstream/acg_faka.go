@@ -39,10 +39,11 @@ import (
 
 // acgFakaEndpoints 端点相对路径（挂在 /shared 前缀下）。
 const (
-	acgFakaConnect = "authentication/connect"
-	acgFakaItems   = "commodity/items"
-	acgFakaTrade   = "commodity/trade"
-	acgFakaQuery   = "commodity/query"
+	acgFakaConnect   = "authentication/connect"
+	acgFakaItems     = "commodity/items"
+	acgFakaValuation = "commodity/valuation"
+	acgFakaTrade     = "commodity/trade"
+	acgFakaQuery     = "commodity/query"
 )
 
 // acgBizError acg 用 HTTP 200 + {code:0,msg} 表达业务失败。
@@ -251,8 +252,44 @@ func (a *AcgFakaAdapter) Ping(ctx context.Context) (*PingResult, error) {
 	return &PingResult{
 		SiteName: data.ShopName,
 		Balance:  acgAmountString(data.Balance),
-		Currency: constants.SiteCurrencyDefault,
+		Currency: a.detectCurrency(ctx),
 	}, nil
+}
+
+// detectCurrency 尽力探测上游币种。
+//
+// acg-faka 3.8.6 起 valuation 响应带 currency_code；更早的版本没有这个字段。
+// connect 接口不返回币种，所以只能先取一个商品编号再询价。任何一步失败都返回空串，
+// 不猜测币种——调用方按「未知」处理，由管理员根据实际站点配置汇率。
+func (a *AcgFakaAdapter) detectCurrency(ctx context.Context) string {
+	var tree []acgCategory
+	if err := a.postForm(ctx, acgFakaItems, nil, &tree); err != nil {
+		return ""
+	}
+
+	code := ""
+	for _, category := range tree {
+		for _, child := range category.Children {
+			if candidate := strings.TrimSpace(child.Code); candidate != "" {
+				code = candidate
+				break
+			}
+		}
+		if code != "" {
+			break
+		}
+	}
+	if code == "" {
+		return ""
+	}
+
+	var data struct {
+		CurrencyCode string `json:"currency_code"`
+	}
+	if err := a.postForm(ctx, acgFakaValuation, map[string]string{"code": code, "num": "1"}, &data); err != nil {
+		return ""
+	}
+	return strings.ToUpper(strings.TrimSpace(data.CurrencyCode))
 }
 
 // ── 目录 ───────────────────────────────────────────────────

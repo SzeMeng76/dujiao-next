@@ -302,8 +302,12 @@ const handleSubmit = async () => {
 const handlePing = async (conn: AdminSiteConnection) => {
   pingingId.value = conn.id
   try {
-    await adminAPI.pingSiteConnection(conn.id)
-    notifySuccess(t('siteConnections.ping.success'))
+    const response = await adminAPI.pingSiteConnection(conn.id)
+    // 上游币种由 Ping 探测（acg 3.8.6+ 才有；旧版为空），展示出来方便配置汇率
+    const currency = String(response?.data?.data?.currency || '').trim()
+    notifySuccess(currency
+      ? t('siteConnections.ping.successWithCurrency', { currency })
+      : t('siteConnections.ping.success'))
     fetchConnections(pagination.page)
   } catch (err: any) {
     notifyError(t('siteConnections.ping.failed') + ': ' + (err?.response?.data?.message || err?.message || ''))

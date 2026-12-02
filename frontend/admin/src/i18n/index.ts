@@ -419,6 +419,7 @@ const messages = {
       },
       ping: {
         success: 'Ping 成功',
+        successWithCurrency: 'Ping 成功（上游币种 {currency}）',
         failed: 'Ping 失败',
         loading: 'Ping...',
       },
@@ -5466,6 +5467,7 @@ const messages = {
       },
       ping: {
         success: 'Ping 成功',
+        successWithCurrency: 'Ping 成功（上游幣種 {currency}）',
         failed: 'Ping 失敗',
         loading: 'Ping...',
       },
@@ -10514,6 +10516,7 @@ const messages = {
       },
       ping: {
         success: 'Ping succeeded',
+        successWithCurrency: 'Ping succeeded (upstream currency: {currency})',
         failed: 'Ping failed',
         loading: 'Pinging...',
       },

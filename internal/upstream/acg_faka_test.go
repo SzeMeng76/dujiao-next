@@ -72,12 +72,21 @@ func newAcgTestAdapter(t *testing.T, handler http.HandlerFunc) *AcgFakaAdapter {
 	}, t.TempDir())
 }
 
-func TestAcgFakaPing(t *testing.T) {
+func TestAcgFakaPingDetectsCurrency(t *testing.T) {
 	adapter := newAcgTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/shared/authentication/connect" {
+		switch r.URL.Path {
+		case "/shared/authentication/connect":
+			_, _ = w.Write([]byte(`{"code":200,"msg":"success","data":{"shopName":"上游店","balance":12.5}}`))
+		case "/shared/commodity/items":
+			_, _ = w.Write([]byte(`{"code":200,"data":[{"id":1,"name":"分类","children":[{"id":11,"code":"abc123","name":"商品"}]}]}`))
+		case "/shared/commodity/valuation":
+			if got := r.FormValue("code"); got != "abc123" {
+				t.Errorf("valuation code = %q, want abc123", got)
+			}
+			_, _ = w.Write([]byte(`{"code":200,"data":{"price":"1.00","currency_code":"usd"}}`))
+		default:
 			t.Errorf("unexpected path %s", r.URL.Path)
 		}
-		_, _ = w.Write([]byte(`{"code":200,"msg":"success","data":{"shopName":"上游店","balance":12.5}}`))
 	})
 
 	result, err := adapter.Ping(context.Background())
@@ -90,8 +99,54 @@ func TestAcgFakaPing(t *testing.T) {
 	if result.Balance != "12.50" {
 		t.Fatalf("balance = %q", result.Balance)
 	}
-	if result.Currency != "CNY" {
-		t.Fatalf("currency = %q", result.Currency)
+	if result.Currency != "USD" {
+		t.Fatalf("currency = %q, want USD", result.Currency)
+	}
+}
+
+// 旧版上游（<3.8.6）的 valuation 没有 currency_code：返回空串，不猜测币种。
+func TestAcgFakaPingWithoutCurrencyCode(t *testing.T) {
+	adapter := newAcgTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/shared/authentication/connect":
+			_, _ = w.Write([]byte(`{"code":200,"data":{"shopName":"上游店","balance":1}}`))
+		case "/shared/commodity/items":
+			_, _ = w.Write([]byte(`{"code":200,"data":[{"id":1,"name":"分类","children":[{"id":11,"code":"abc123","name":"商品"}]}]}`))
+		case "/shared/commodity/valuation":
+			_, _ = w.Write([]byte(`{"code":200,"data":{"price":"1.00"}}`))
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+	})
+
+	result, err := adapter.Ping(context.Background())
+	if err != nil {
+		t.Fatalf("ping: %v", err)
+	}
+	if result.Currency != "" {
+		t.Fatalf("currency = %q, want empty when upstream does not report it", result.Currency)
+	}
+}
+
+// 目录或询价不可用时不能影响连接测试本身。
+func TestAcgFakaPingSurvivesCatalogFailure(t *testing.T) {
+	adapter := newAcgTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/shared/authentication/connect":
+			_, _ = w.Write([]byte(`{"code":200,"data":{"shopName":"上游店","balance":1}}`))
+		case "/shared/commodity/items":
+			_, _ = w.Write([]byte(`{"code":0,"msg":"暂不可用"}`))
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+	})
+
+	result, err := adapter.Ping(context.Background())
+	if err != nil {
+		t.Fatalf("ping must succeed even when currency detection fails: %v", err)
+	}
+	if result.Currency != "" {
+		t.Fatalf("currency = %q, want empty", result.Currency)
 	}
 }
 
@@ -468,6 +523,11 @@ func TestAcgFakaCancelNotAllowed(t *testing.T) {
 func TestAcgFakaRetriesWhenThrottled(t *testing.T) {
 	var calls int
 	adapter := newAcgTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/shared/authentication/connect" {
+			// Ping 之后的币种探测不参与重试计数
+			_, _ = w.Write([]byte(`{"code":0,"msg":"不可用"}`))
+			return
+		}
 		calls++
 		if calls == 1 {
 			_, _ = w.Write([]byte(`{"code":0,"msg":"服务器频繁请联系客服支持"}`))

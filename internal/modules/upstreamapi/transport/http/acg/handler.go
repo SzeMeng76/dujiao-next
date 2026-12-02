@@ -47,9 +47,9 @@ const (
 	msgRaceInvalid = "商品种类不存在或已下架"
 	msgMinPurchase = "低于最少购买数量"
 	msgMaxPurchase = "超过最多购买数量"
-	msgUnknownKey = "商户ID不存在"
-	msgDisabled   = "商户被禁用"
-	msgBadSecret  = "密钥错误"
+	msgUnknownKey  = "商户ID不存在"
+	msgDisabled    = "商户被禁用"
+	msgBadSecret   = "密钥错误"
 )
 
 const lastUsedThrottle = time.Minute
