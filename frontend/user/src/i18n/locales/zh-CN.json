@@ -1986,6 +1986,27 @@
     "addCartLimitExceeded": "当前商品单次最多可购买 {count} 件",
     "addCartLimitExceededWithCart": "当前商品单次最多可购买 {count} 件（购物车中已有 {cartCount} 件）"
   },
+  "productShare": {
+    "qrTitle": "商品购买二维码",
+    "qrDesc": "扫码进入本商品页面，按原有规则购买。",
+    "saveQr": "保存二维码",
+    "copyLink": "复制购买链接",
+    "linkCopiedShort": "已复制",
+    "linkCopied": "购买链接已复制",
+    "linkCopyFailed": "复制失败，请手动复制",
+    "poster": "商品分享海报",
+    "mobileHint": "手机也可长按二维码保存或转发。"
+  },
+  "productPoster": {
+    "title": "商品分享海报",
+    "saveImage": "保存海报",
+    "saveHint": "手机可长按海报保存，转发后扫码购买。",
+    "rendering": "正在生成海报…",
+    "renderFailed": "海报生成失败，请重试。",
+    "retry": "重试",
+    "scanHint": "长按识别二维码购买",
+    "priceNotice": "价格以购买页面为准"
+  },
   "quickBuy": {
     "title": "快速购买",
     "selectSku": "选择规格",

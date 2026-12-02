@@ -256,6 +256,27 @@
     "addCartLimitExceeded": "This product can be purchased up to {count} per order",
     "addCartLimitExceededWithCart": "This product can be purchased up to {count} per order ({cartCount} already in cart)"
   },
+  "productShare": {
+    "qrTitle": "Product QR code",
+    "qrDesc": "Scan to open this product page and buy as usual.",
+    "saveQr": "Save QR code",
+    "copyLink": "Copy link",
+    "linkCopiedShort": "Copied",
+    "linkCopied": "Link copied",
+    "linkCopyFailed": "Copy failed, please copy manually",
+    "poster": "Share poster",
+    "mobileHint": "On mobile, long-press the QR code to save or forward it."
+  },
+  "productPoster": {
+    "title": "Product poster",
+    "saveImage": "Save poster",
+    "saveHint": "Long-press the poster to save it, then share and scan to buy.",
+    "rendering": "Generating poster…",
+    "renderFailed": "Failed to generate the poster, please retry.",
+    "retry": "Retry",
+    "scanHint": "Long-press to scan and buy",
+    "priceNotice": "Price is subject to the product page"
+  },
   "quickBuy": {
     "title": "Quick Buy",
     "selectSku": "Select SKU",

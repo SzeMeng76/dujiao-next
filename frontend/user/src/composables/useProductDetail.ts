@@ -61,7 +61,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
 
   const loading = ref(true)
   const product = ref<any>(null)
-  const { canShareAffiliateLink, copyAffiliateLink, affiliateRateHint } = useAffiliateProductLink(
+  const { canShareAffiliateLink, copyAffiliateLink, affiliateRateHint, affiliateProductLink } = useAffiliateProductLink(
     computed(() => String(product.value?.slug || '')),
     { productId: () => Number(product.value?.id || 0), skuId: () => selectedSkuId.value },
   )
@@ -591,6 +591,11 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     return `${base}/products/${product.value.slug}`
   })
 
+  // 分享用：推广员复制/分享自己的专属链接，普通访客分享不带推广码的直达链接。
+  const shareLink = computed(() => affiliateProductLink.value || canonicalUrl.value)
+  const siteName = computed(() => String(appStore.config?.brand?.site_name || '').trim())
+  const siteIconUrl = computed(() => appStore.siteIconHref)
+
   useHead({
     title: () => product.value ? getLocalizedText(product.value.title) : '',
     link: () => {
@@ -735,6 +740,8 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     addToCart, buyNow, goLogin, loadProduct,
     // 推广返利：复制带推广码的单品链接
     canShareAffiliateLink, copyAffiliateLink, affiliateRateHint,
+    // 分享：购买二维码与海报（推广员优先用专属链接）
+    shareLink, siteName, siteIconUrl,
     // 移动端购买条
     mobileBarShowMemberPrice, mobileBarMemberPriceDisplay,
     mobileBarShowSkuPromotionPrice, mobileBarSkuPromotionPriceDisplay,

@@ -119,6 +119,7 @@ export const useAppStore = defineStore('app', () => {
         config,
         loading,
         serverTimeOffset,
+        siteIconHref,
         isResellerTenant,
         canAccessResellerConsole,
         setLocale,

@@ -229,6 +229,16 @@
           </div>
         </div>
 
+        <ProductShareCard
+          class="mt-5"
+          :product-title="getLocalizedText(product.title)"
+          :link="shareLink"
+          :price-display="formatPrice(price.final, siteCurrency)"
+          :image-url="currentImage || images[0]"
+          :site-name="siteName"
+          :site-icon-url="siteIconUrl"
+        />
+
         <div class="mt-8">
           <router-link :to="backToListTo" class="theme-pill-link gap-1 pl-2.5 pr-3.5">
             <ArrowLeft class="h-3.5 w-3.5" aria-hidden="true" />
@@ -285,6 +295,7 @@ import { getImageUrl } from '../utils/image'
 import { processHtmlForDisplay } from '../utils/content'
 import { useProductDetail } from '../composables/useProductDetail'
 import ProductStage from '../components/product/ProductStage.vue'
+import ProductShareCard from '../components/product/ProductShareCard.vue'
 import { resolveDetailPrice } from '../utils/detailPrice'
 import ProductMobileBar from '../components/product/ProductMobileBar.vue'
 import BreadcrumbNav from '../components/BreadcrumbNav.vue'
@@ -337,6 +348,7 @@ const {
   backToListTo,
   addToCart, buyNow, goLogin, loadProduct,
   canShareAffiliateLink, copyAffiliateLink, affiliateRateHint,
+  shareLink, siteName, siteIconUrl,
   mobileBarShowMemberPrice, mobileBarMemberPriceDisplay,
   mobileBarShowSkuPromotionPrice, mobileBarSkuPromotionPriceDisplay,
   mobileBarShowSkuPrice, mobileBarSkuPriceDisplay,

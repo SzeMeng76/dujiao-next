@@ -218,6 +218,16 @@
         </div>
       </div>
 
+      <ProductShareCard
+        class="mt-5"
+        :product-title="getLocalizedText(product.title)"
+        :link="shareLink"
+        :price-display="formatPrice(product.price_amount, siteCurrency)"
+        :image-url="currentImage || images[0]"
+        :site-name="siteName"
+        :site-icon-url="siteIconUrl"
+      />
+
       <div class="py-6 text-center">
         <Button as-child variant="ghost" size="sm" class="rounded-full"><RouterLink :to="backToListTo"><ArrowLeft /> {{ t('productDetail.backToProducts') }}</RouterLink></Button>
       </div>
@@ -265,6 +275,7 @@ import EmptyState from '../../components/EmptyState.vue'
 import { processHtmlForDisplay } from '../../utils/content'
 import { useProductDetail } from '../../composables/useProductDetail'
 import VaultProductMobileBar from './components/VaultProductMobileBar.vue'
+import ProductShareCard from '../../components/product/ProductShareCard.vue'
 
 const { t } = useI18n()
 
@@ -307,6 +318,7 @@ const {
   backToListTo,
   addToCart, buyNow, goLogin, loadProduct,
   canShareAffiliateLink, copyAffiliateLink, affiliateRateHint,
+  shareLink, siteName, siteIconUrl,
   mobileBarShowMemberPrice, mobileBarMemberPriceDisplay,
   mobileBarShowSkuPromotionPrice, mobileBarSkuPromotionPriceDisplay,
   mobileBarShowSkuPrice, mobileBarSkuPriceDisplay,

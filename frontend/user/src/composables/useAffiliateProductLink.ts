@@ -119,5 +119,5 @@ export function useAffiliateProductLink(
     }
   }
 
-  return { canShareAffiliateLink, copyAffiliateLink, affiliateRateHint }
+  return { canShareAffiliateLink, copyAffiliateLink, affiliateRateHint, affiliateProductLink }
 }

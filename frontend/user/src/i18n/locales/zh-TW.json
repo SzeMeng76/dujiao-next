@@ -256,6 +256,27 @@
     "addCartLimitExceeded": "當前商品單次最多可購買 {count} 件",
     "addCartLimitExceededWithCart": "當前商品單次最多可購買 {count} 件（購物車中已有 {cartCount} 件）"
   },
+  "productShare": {
+    "qrTitle": "商品購買二維碼",
+    "qrDesc": "掃碼進入本商品頁面，按原有規則購買。",
+    "saveQr": "保存二維碼",
+    "copyLink": "複製購買連結",
+    "linkCopiedShort": "已複製",
+    "linkCopied": "購買連結已複製",
+    "linkCopyFailed": "複製失敗，請手動複製",
+    "poster": "商品分享海報",
+    "mobileHint": "手機也可長按二維碼保存或轉發。"
+  },
+  "productPoster": {
+    "title": "商品分享海報",
+    "saveImage": "保存海報",
+    "saveHint": "手機可長按海報保存，轉發後掃碼購買。",
+    "rendering": "正在生成海報…",
+    "renderFailed": "海報生成失敗，請重試。",
+    "retry": "重試",
+    "scanHint": "長按識別二維碼購買",
+    "priceNotice": "價格以購買頁面為準"
+  },
   "quickBuy": {
     "title": "快速購買",
     "selectSku": "選擇規格",
