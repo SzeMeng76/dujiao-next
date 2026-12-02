@@ -47,10 +47,9 @@ const (
 	msgRaceInvalid = "商品种类不存在或已下架"
 	msgMinPurchase = "低于最少购买数量"
 	msgMaxPurchase = "超过最多购买数量"
-	msgUnknownKey  = "商户ID不存在"
-	msgDisabled    = "商户被禁用"
-	msgBadSecret   = "密钥错误"
-	msgCurrency    = "此协议仅支持人民币计价"
+	msgUnknownKey = "商户ID不存在"
+	msgDisabled   = "商户被禁用"
+	msgBadSecret  = "密钥错误"
 )
 
 const lastUsedThrottle = time.Minute
@@ -138,10 +137,9 @@ func (h *Handler) authenticate(c *gin.Context) (*apicredentialdomain.ApiCredenti
 		}()
 	}
 
-	if currency, err := h.base.Settings.GetSiteCurrency("CNY"); err != nil || !strings.EqualFold(currency, "CNY") {
-		respondError(c, msgCurrency)
-		return nil, nil, false
-	}
+	// 不对站点币种做限制：金额按本站币种返回，valuation 附带 currency_code，
+	// 下游按「店铺共享」里配置的上游货币与结算汇率自行换算（acg-faka 3.8.6 起支持）。
+	// 旧版下游默认按人民币解释金额，因此文档要求下游先把上游货币配成本站币种。
 
 	return credential, form, true
 }

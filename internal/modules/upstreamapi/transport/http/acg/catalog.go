@@ -167,7 +167,12 @@ func (h *Handler) Valuation(c *gin.Context) {
 		quantity = 1
 	}
 	price := h.effectivePrice(credential.UserID, product.ID, sku.ID, sku.PriceAmount)
-	respondOK(c, gin.H{"price": yuanFloat(price) * float64(quantity)})
+	// currency_code 供下游识别币种（acg-faka 3.8.6 起读取）；金额本身按本站币种返回，不换算。
+	currency, _ := h.base.Settings.GetSiteCurrency("CNY")
+	respondOK(c, gin.H{
+		"price":         yuanFloat(price) * float64(quantity),
+		"currency_code": currency,
+	})
 }
 
 // Inventory POST /shared/commodity/inventory（sharedCode）—— 旧端点名。

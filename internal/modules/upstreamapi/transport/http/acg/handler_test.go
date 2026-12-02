@@ -167,11 +167,16 @@ type fakeUsers struct{ user *userdomain.User }
 
 func (s fakeUsers) GetByID(uint) (*userdomain.User, error) { return s.user, nil }
 
-type fakeSettings struct{}
+type fakeSettings struct{ currency string }
 
 func (fakeSettings) GetByKey(string) (jsonmap.JSON, error) { return jsonmap.JSON{}, nil }
 
-func (fakeSettings) GetSiteCurrency(string) (string, error) { return "CNY", nil }
+func (s fakeSettings) GetSiteCurrency(string) (string, error) {
+	if strings.TrimSpace(s.currency) == "" {
+		return "CNY", nil
+	}
+	return s.currency, nil
+}
 
 type fakeProducts struct {
 	product   *productdomain.Product
@@ -251,6 +256,11 @@ type fakeWallet struct{}
 
 func newTestHandler(t *testing.T) (*Handler, *fakeOrders, *fakePayments, *fakeFulfillment, *fakeProducts) {
 	t.Helper()
+	return newTestHandlerWithCurrency(t, "CNY")
+}
+
+func newTestHandlerWithCurrency(t *testing.T, currency string) (*Handler, *fakeOrders, *fakePayments, *fakeFulfillment, *fakeProducts) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 
 	orders := &fakeOrders{order: &orderdomain.Order{
@@ -287,7 +297,7 @@ func newTestHandler(t *testing.T) (*Handler, *fakeOrders, *fakePayments, *fakeFu
 		Orders:         orders,
 		Payments:       payments,
 		DownstreamRefs: &fakeRefs{},
-		Settings:       fakeSettings{},
+		Settings:       fakeSettings{currency: currency},
 	}}
 	handler := New(base, fakeCredentials{credential: &apicredentialdomain.ApiCredential{
 		ID:        5,
@@ -466,5 +476,43 @@ func TestItemsListsMultiSKUProductWithCategoryConfig(t *testing.T) {
 		if !strings.Contains(config, want) {
 			t.Fatalf("config must contain %q, got %q", want, config)
 		}
+	}
+}
+
+// TestValuationAllowsNonCNYSite 确认站点币种不再限制为 CNY：
+// 金额按本站币种返回，并通过 currency_code 告知下游。
+func TestValuationAllowsNonCNYSite(t *testing.T) {
+	handler, _, _, _, _ := newTestHandlerWithCurrency(t, "USD")
+
+	form := signedForm(map[string]string{"app_id": "key-1", "code": "101", "num": "2"})
+	payload := postForm(t, handler.Valuation, form)
+
+	if payload["code"] != float64(200) {
+		t.Fatalf("non-CNY site must not be rejected: %v", payload)
+	}
+	data, ok := payload["data"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("expected data object, got %v", payload["data"])
+	}
+	if data["currency_code"] != "USD" {
+		t.Fatalf("currency_code = %v, want USD", data["currency_code"])
+	}
+	if got, want := data["price"], float64(20); got != want {
+		t.Fatalf("price = %v, want %v", got, want)
+	}
+}
+
+func TestValuationCurrencyDefaultsToCNY(t *testing.T) {
+	handler, _, _, _, _ := newTestHandlerWithCurrency(t, "")
+
+	form := signedForm(map[string]string{"app_id": "key-1", "code": "101", "num": "1"})
+	payload := postForm(t, handler.Valuation, form)
+
+	data, ok := payload["data"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("expected data object, got %v", payload["data"])
+	}
+	if data["currency_code"] != "CNY" {
+		t.Fatalf("currency_code = %v, want CNY", data["currency_code"])
 	}
 }
