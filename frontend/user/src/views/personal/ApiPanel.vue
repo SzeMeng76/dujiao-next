@@ -156,7 +156,19 @@
                 </div>
 
                 <div class="mt-2.5 rounded-xl border border-dashed bg-card/40 p-3">
-                  <div class="text-xs font-medium text-foreground">{{ t('personalCenter.apiPanel.customTitle') }}</div>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="text-xs font-medium text-foreground">{{ t('personalCenter.apiPanel.customTitle') }}</div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      class="gap-1.5"
+                      @click="openDocs('dujiao-next')"
+                    >
+                      <BookOpen class="h-3.5 w-3.5" />
+                      {{ t('personalCenter.apiPanel.customViewDocs') }}
+                    </Button>
+                  </div>
                   <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
                     {{ t('personalCenter.apiPanel.customDesc') }}
                   </p>

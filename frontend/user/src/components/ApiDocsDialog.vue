@@ -75,9 +75,12 @@ const callbackBase = computed(() => {
   return `${origin.value}${docs.value.callback}`
 })
 
-const officialDocsUrl = computed(() =>
-  props.protocol === 'dujiao-next' ? 'https://dujiao-next.com/api/integration-open-api' : '',
-)
+// 两套协议都有官方文档；站内文档只是摘要，细节以官方为准。
+const OFFICIAL_DOCS: Record<ApiProtocol, string> = {
+  'dujiao-next': 'https://dujiao-next.com/api/integration-open-api',
+  'acg-faka': 'https://faka.wiki/zh-cn/dev/api.html',
+}
+const officialDocsUrl = computed(() => OFFICIAL_DOCS[props.protocol] || '')
 
 const configRows = computed<ConfigRow[]>(() => {
   const rows: ConfigRow[] = [

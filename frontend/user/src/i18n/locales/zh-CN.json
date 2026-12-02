@@ -994,6 +994,7 @@
       "dujiaoDesc": "对方后台「站点连接」选择 dujiao-next 协议：填入本站域名、API Key 与 API Secret。按商品原交付方式供货，人工发货与上游对接商品由下游轮询等待交付。",
       "customTitle": "其他系统",
       "customDesc": "两套协议都是公开的 HTTP + 签名规则，不绑定特定程序；任何语言按文档实现签名即可直接对接。",
+      "customViewDocs": "按 dujiao-next 协议查看文档",
       "viewDocs": "查看文档",
       "officialDocs": "官方文档",
       "apiReady": "可对接",
@@ -1058,15 +1059,16 @@
         "apiSecret": "商户密钥",
         "apiSecretHint": "即 API Secret，仅在生成时展示一次",
         "configNote": "该协议仅提供人民币计价、自动交付的商品；多规格商品按「种类」提供选择。",
-        "signDesc": "所有接口使用 HTTPS POST，并以 UTF-8 的 application/x-www-form-urlencoded 提交表单。每次请求都必须带上 app_id、app_key 和 sign；app_key 会一并参与签名。",
-        "signRule": "将除 sign 外所有非空参数（含 app_id、app_key）按参数名升序排列，用 k=v 以 & 拼接，末尾追加 &key=API Secret，对整个字符串取 MD5，得到 32 位小写十六进制即为 sign。",
+        "signDesc": "所有接口使用 HTTPS POST，并以 UTF-8 的 application/x-www-form-urlencoded 提交表单。每次请求必须带上 app_id 和 sign；app_key（即 API Secret）只在本地参与签名，不随请求发送。",
+        "signRule": "将除 sign 外所有非空参数（含 app_id）按参数名升序排列，用 k=v 以 & 拼接，末尾追加 &key=API Secret，对整个字符串取 MD5，得到 32 位小写十六进制即为 sign。",
         "signExampleNote": "sign = md5(以上字符串)，取 32 位小写十六进制",
         "endpointsDesc": "所有接口均为 POST，公共参数 app_id 与 sign 必须携带。",
         "paramsHint": "code 为商品 ID（旧客户端可能只传 sharedCode，服务端同样接受）；race 为种类名（单规格可忽略，多规格必填，也可传 SKU 编码）；num 默认 1；tradeNo 为下单返回的订单号。客户端还会提交 contact、card_id、device、password、sku 等参数，服务端忽略但签名必须包含它们。",
         "retryHint": "trade 以 request_no 保证幂等：提示「订单未完成…」时可用同一 request_no 重试；其他错误请先调用 query 确认订单状态。",
         "responseRule": "成功时返回 code=200、msg=success，结果放在 data 字段；失败时 code=0，msg 为错误原因；HTTP 状态码恒为 200，请以 code 判断结果。",
         "examplesDesc": "将域名、app_id、app_secret 替换为你的实际值。",
-        "curlHost": "站点域名"
+        "curlHost": "站点域名",
+        "officialDocsLink": "查看 acg-faka 共享店铺协议官方文档"
       },
       "dujiao": {
         "subtitle": "dujiao-next 站点对接协议",
