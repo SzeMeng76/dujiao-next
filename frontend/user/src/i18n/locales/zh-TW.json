@@ -1044,9 +1044,9 @@
       "dujiaoName": "dujiao-next 站點對接",
       "dujiaoAudience": "dujiao-next 站點 · 開箱即用",
       "dujiaoDesc": "對方後台「站點連接」選擇 dujiao-next 協議：填入本站域名、API Key 與 API Secret。按商品原交付方式供貨，人工發貨與上游對接商品由下游輪詢等待交付。",
-      "customTitle": "其他系統",
-      "customDesc": "兩套協議都是公開的 HTTP + 簽名規則，不綁定特定程式；任何語言按文件實作簽名即可直接對接。",
-      "customViewDocs": "按 dujiao-next 協議查看文件",
+      "customTitle": "其他系統（Open API）",
+      "customDesc": "本站對外提供標準 Open API：HTTPS + JSON + HMAC-SHA256 簽名。任何語言或自建程式都可以按文件實作客戶端，不限於 dujiao-next 站點。",
+      "customViewDocs": "查看 Open API 文件",
       "viewDocs": "查看文件",
       "officialDocs": "官方文件",
       "apiReady": "可對接",
@@ -1123,7 +1123,7 @@
         "officialDocsLink": "查看 acg-faka 共享店鋪協議官方文件"
       },
       "dujiao": {
-        "subtitle": "dujiao-next 站點對接協議",
+        "subtitle": "dujiao-next 對接協議（Open API）",
         "configTitle": "在 dujiao-next 後台接入",
         "configDesc": "在對方後台「站點連接」新建連接，協議選 dujiao-next，站點地址填本站域名，填入 API Key 與 API Secret；儲存後可先呼叫 /ping 驗證連通。",
         "baseUrl": "站點地址（填入對方「站點連接」）",

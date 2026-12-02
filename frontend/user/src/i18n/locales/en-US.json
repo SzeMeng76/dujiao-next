@@ -1044,9 +1044,9 @@
       "dujiaoName": "dujiao-next site connection",
       "dujiaoAudience": "dujiao-next sites · works out of the box",
       "dujiaoDesc": "In the other site's admin open \"Site connections\", pick the dujiao-next protocol and fill in this site's domain, API Key and API Secret. Products keep their original delivery type, so manual and upstream-procured orders are fulfilled later and picked up by polling.",
-      "customTitle": "Other systems",
-      "customDesc": "Both protocols are plain HTTP + signing rules with no dependency on a specific program; any language can implement the signature as documented and connect directly.",
-      "customViewDocs": "View the dujiao-next protocol docs",
+      "customTitle": "Other systems (Open API)",
+      "customDesc": "This site exposes a standard Open API: HTTPS + JSON with HMAC-SHA256 signing. Any language or custom program can implement a client from the docs — it is not limited to dujiao-next sites.",
+      "customViewDocs": "View the Open API docs",
       "viewDocs": "View docs",
       "officialDocs": "Official docs",
       "apiReady": "Ready",
@@ -1123,7 +1123,7 @@
         "officialDocsLink": "Read the official acg-faka shared-shop docs"
       },
       "dujiao": {
-        "subtitle": "dujiao-next site connection protocol",
+        "subtitle": "dujiao-next protocol (Open API)",
         "configTitle": "Connect from the dujiao-next admin",
         "configDesc": "In the other site's admin open \"Site connections\", create a connection with the dujiao-next protocol, set the site address to this site's domain and fill in the API Key and API Secret; then call /ping to verify connectivity.",
         "baseUrl": "Site address (enter in \"Site connections\")",
