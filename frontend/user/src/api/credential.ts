@@ -1,9 +1,11 @@
 import { userApi } from './client'
 
+export type ApiProtocol = 'dujiao-next' | 'acg-faka'
+
 export const apiCredentialAPI = {
     getMy: () => userApi.get('/api-credential'),
     apply: () => userApi.post('/api-credential/apply'),
     regenerate: () => userApi.post('/api-credential/regenerate'),
     updateStatus: (data: { is_active: boolean }) => userApi.put('/api-credential/status', data),
-    getDocs: () => userApi.get('/api-credential/docs'),
+    getDocs: (protocol: ApiProtocol) => userApi.get('/api-credential/docs', { params: { protocol } }),
 }

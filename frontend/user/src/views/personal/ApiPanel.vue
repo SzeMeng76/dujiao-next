@@ -112,40 +112,55 @@
                 </p>
               </div>
 
-              <!-- Integration guide -->
+              <!-- Integration guide: one card per protocol, each with its own docs -->
               <div class="rounded-2xl bg-secondary/60 p-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <div class="flex flex-wrap items-center gap-2">
-                    <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.apiPanel.integrationTitle') }}</div>
+                    <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.apiPanel.protocolsTitle') }}</div>
                     <Badge :variant="apiReady ? 'success' : 'neutral'" size="sm">
                       {{ apiReady ? t('personalCenter.apiPanel.apiReady') : t('personalCenter.apiPanel.apiNotReady') }}
                     </Badge>
                   </div>
-                  <Button type="button" variant="outline" size="sm" class="gap-1.5" @click="showDocs = true">
-                    <BookOpen class="h-3.5 w-3.5" />
-                    {{ t('personalCenter.apiDocs.title') }}
-                  </Button>
                 </div>
+                <p class="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  {{ t('personalCenter.apiPanel.protocolsDesc') }}
+                </p>
                 <p v-if="!apiReady" class="mt-2 text-xs leading-relaxed text-muted-foreground">
                   {{ t('personalCenter.apiPanel.apiNotReadyHint') }}
                 </p>
-                <div class="mt-3 space-y-2.5">
-                  <div class="flex items-start gap-3 rounded-xl bg-card/70 p-3">
-                    <Badge variant="accent" size="sm" class="mt-0.5 shrink-0">acg-faka</Badge>
-                    <p class="text-xs leading-relaxed text-muted-foreground">
-                      {{ t('personalCenter.apiPanel.integrationAcg') }}
+
+                <div class="mt-3 grid gap-2.5 sm:grid-cols-2">
+                  <div
+                    v-for="protocol in protocols"
+                    :key="protocol.key"
+                    class="flex flex-col gap-2 rounded-xl bg-card/70 p-3"
+                  >
+                    <div class="flex flex-wrap items-center gap-2">
+                      <Badge :variant="protocol.variant" size="sm">{{ protocol.nameKey ? t(protocol.nameKey) : protocol.label }}</Badge>
+                      <span class="text-[11px] text-muted-foreground">{{ t(protocol.audienceKey) }}</span>
+                    </div>
+                    <p class="flex-1 text-xs leading-relaxed text-muted-foreground">
+                      {{ t(protocol.descKey) }}
                     </p>
-                  </div>
-                  <div class="flex items-start gap-3 rounded-xl bg-card/70 p-3">
-                    <Badge variant="info" size="sm" class="mt-0.5 shrink-0">dujiao-next</Badge>
-                    <p class="text-xs leading-relaxed text-muted-foreground">
-                      {{ t('personalCenter.apiPanel.integrationDujiao') }}
-                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      class="mt-1 w-full gap-1.5"
+                      @click="openDocs(protocol.key)"
+                    >
+                      <BookOpen class="h-3.5 w-3.5" />
+                      {{ t('personalCenter.apiPanel.viewDocs') }}
+                    </Button>
                   </div>
                 </div>
-                <p class="mt-3 rounded-lg bg-info/10 px-3 py-2 text-xs leading-relaxed text-info/90">
-                  {{ t('personalCenter.apiPanel.integrationNote') }}
-                </p>
+
+                <div class="mt-2.5 rounded-xl border border-dashed bg-card/40 p-3">
+                  <div class="text-xs font-medium text-foreground">{{ t('personalCenter.apiPanel.customTitle') }}</div>
+                  <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    {{ t('personalCenter.apiPanel.customDesc') }}
+                  </p>
+                </div>
               </div>
 
               <!-- Newly generated secret (shown once) -->
@@ -218,14 +233,14 @@
       </div>
     </div>
 
-    <ApiDocsDialog v-model:visible="showDocs" :api-key="credential?.api_key || ''" />
+    <ApiDocsDialog v-model:visible="showDocs" :protocol="docsProtocol" :api-key="credential?.api_key || ''" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { apiCredentialAPI } from '../../api'
+import { apiCredentialAPI, type ApiProtocol } from '../../api'
 import { pageAlertVariant, pageAlertToneClass, type PageAlert } from '../../utils/alerts'
 import { AlertTriangle, BookOpen, XCircle, Info, Check, Key } from 'lucide-vue-next'
 import PanelHeading from '../../components/shared/PanelHeading.vue'
@@ -255,7 +270,40 @@ const panelAlert = ref<PageAlert | null>(null)
 const newSecret = ref('')
 const showConfirm = ref(false)
 const showDocs = ref(false)
+const docsProtocol = ref<ApiProtocol>('dujiao-next')
 const hasViewedSecret = ref(false)
+
+// 两种协议的文档完全独立（前缀、签名、端点都不同），各自一个入口。
+const protocols: Array<{
+  key: ApiProtocol
+  label: string
+  nameKey?: string
+  descKey: string
+  audienceKey: string
+  variant: 'accent' | 'info'
+}> = [
+  {
+    key: 'dujiao-next',
+    label: 'dujiao-next',
+    nameKey: 'personalCenter.apiPanel.dujiaoName',
+    descKey: 'personalCenter.apiPanel.dujiaoDesc',
+    audienceKey: 'personalCenter.apiPanel.dujiaoAudience',
+    variant: 'info',
+  },
+  {
+    key: 'acg-faka',
+    label: 'acg-faka',
+    nameKey: 'personalCenter.apiPanel.acgName',
+    descKey: 'personalCenter.apiPanel.acgDesc',
+    audienceKey: 'personalCenter.apiPanel.acgAudience',
+    variant: 'accent',
+  },
+]
+
+const openDocs = (protocol: ApiProtocol) => {
+  docsProtocol.value = protocol
+  showDocs.value = true
+}
 
 const maskedSecret = computed(() => {
   if (credential.value?.api_secret_masked) {

@@ -1,10 +1,13 @@
 package httpserver
 
 import (
+	"net/http"
+
 	"github.com/dujiao-next/internal/app/container"
 	"github.com/dujiao-next/internal/app/httpserver/middleware"
 	affiliatebootstrap "github.com/dujiao-next/internal/bootstrap/affiliate"
 	"github.com/dujiao-next/internal/config"
+	"github.com/dujiao-next/internal/constants"
 	affiliatetransport "github.com/dujiao-next/internal/modules/affiliate/transport/http"
 	apicredentialtransport "github.com/dujiao-next/internal/modules/apicredential/transport/http"
 	auditlogtransport "github.com/dujiao-next/internal/modules/auditlog/transport/http"
@@ -25,7 +28,9 @@ import (
 	ticketproductadapter "github.com/dujiao-next/internal/modules/ticket/infrastructure/productadapter"
 	tickettransport "github.com/dujiao-next/internal/modules/ticket/transport/http"
 	upstreamacg "github.com/dujiao-next/internal/modules/upstreamapi/transport/http/acg"
+	"github.com/dujiao-next/internal/modules/upstreamapi/transport/http/protocoldocs"
 	wallettransport "github.com/dujiao-next/internal/modules/wallet/transport/http"
+	"github.com/dujiao-next/internal/platform/http/response"
 
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
@@ -186,8 +191,8 @@ func registerStorefrontRoutes(
 
 		// API 对接权限（用户中心）
 		apicredentialtransport.RegisterUserRoutes(user, userApiCredentialHandler)
-		// acg-faka 共享店铺协议文档（用户中心「API 文档」弹窗）
-		user.GET("/api-credential/docs", upstreamacg.DocsHandler())
+		// 对接协议文档（用户中心「API 文档」弹窗），按 ?protocol= 区分
+		user.GET("/api-credential/docs", apiCredentialDocsHandler())
 	}
 }
 
@@ -197,4 +202,19 @@ func registerPaymentCallbackRoutes(apiV1 *gin.RouterGroup, callbackHandler *paym
 	paymenttransport.RegisterWebhookRoutes(callbacks, webhookHandler)
 	paymenttransport.RegisterRedirectRoutes(callbacks, writeHandler)
 	paymenttransport.RegisterEpayRedirectRoute(callbacks, epayRedirectHandler)
+}
+
+// apiCredentialDocsHandler 按 ?protocol= 下发对应协议的对接文档。
+// 缺省 acg-faka，兼容旧版前端只有一种协议时的调用。
+func apiCredentialDocsHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		switch c.Query("protocol") {
+		case "", constants.ConnectionProtocolAcgFaka:
+			response.Success(c, upstreamacg.Docs())
+		case constants.ConnectionProtocolDujiaoNext:
+			response.Success(c, protocoldocs.DujiaoNext())
+		default:
+			response.ErrorWithHTTPStatus(c, http.StatusBadRequest, http.StatusBadRequest, "unsupported protocol")
+		}
+	}
 }

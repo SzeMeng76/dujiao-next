@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { BookOpen, Check, Copy, X } from 'lucide-vue-next'
-import { apiCredentialAPI } from '../api'
+import { BookOpen, Check, Copy, ExternalLink, X } from 'lucide-vue-next'
+import { apiCredentialAPI, type ApiProtocol } from '../api'
 
 interface ApiDocsEndpoint {
+  method?: string
   path: string
   key: string
   params: string[]
@@ -17,12 +18,23 @@ interface ApiDocsPayload {
   base_path: string
   method: string
   content_type: string
-  sign: { algorithm: string; params: string[] }
+  callback?: string
+  sign: { algorithm: string; headers?: string[]; params: string[]; template?: string }
   endpoints: ApiDocsEndpoint[]
+}
+
+interface ConfigRow {
+  key: string
+  label: string
+  value: string
+  copyable: boolean
+  mono: boolean
+  hint?: string
 }
 
 const props = defineProps<{
   visible: boolean
+  protocol: ApiProtocol
   apiKey?: string
 }>()
 
@@ -47,20 +59,81 @@ const tabs = [
 
 const origin = computed(() => (typeof window !== 'undefined' ? window.location.origin : ''))
 
+// 两种协议的文档文案各一套，键名前缀不同，布局完全一致。
+const ns = computed(() => (props.protocol === 'dujiao-next' ? 'dujiao' : 'acg'))
+const docKey = (suffix: string) => `personalCenter.apiDocs.${ns.value}.${suffix}`
+
 // 异次元后台要填的是站点域名：客户端会自己追加 /shared/…
-// 自行开发直连时用的前缀才是 origin + /shared。
+// 自行开发直连时用的前缀才是 origin + base_path。
 const requestBase = computed(() => {
   if (!docs.value) return origin.value
   return `${origin.value}${docs.value.base_path}`
 })
 
-const secretHint = computed(() => t('personalCenter.apiDocs.merchantSecretHint'))
+const callbackBase = computed(() => {
+  if (!docs.value?.callback) return ''
+  return `${origin.value}${docs.value.callback}`
+})
+
+const officialDocsUrl = computed(() =>
+  props.protocol === 'dujiao-next' ? 'https://dujiao-next.com/api/integration-open-api' : '',
+)
+
+const configRows = computed<ConfigRow[]>(() => {
+  const rows: ConfigRow[] = [
+    { key: 'baseUrl', label: docKey('baseUrl'), value: origin.value, copyable: true, mono: true, hint: docKey('baseUrlHint') },
+    { key: 'requestBase', label: docKey('requestBase'), value: requestBase.value, copyable: true, mono: true, hint: docKey('requestBaseHint') },
+    { key: 'apiKey', label: docKey('apiKey'), value: props.apiKey || 'YOUR_API_KEY', copyable: !!props.apiKey, mono: true, hint: docKey('apiKeyHint') },
+    { key: 'apiSecret', label: docKey('apiSecret'), value: t(docKey('apiSecretHint')), copyable: false, mono: false },
+  ]
+  if (docs.value?.callback) {
+    rows.push({ key: 'callback', label: docKey('callback'), value: callbackBase.value, copyable: true, mono: true, hint: docKey('callbackHint') })
+  }
+  return rows
+})
+
+const signExample = computed(() => {
+  if (props.protocol === 'dujiao-next') {
+    return [
+      'GET',
+      '/api/v1/upstream/products',
+      '1735689600',
+      'd41d8cd98f00b204e9800998ecf8427e',
+      '',
+      `# ${t(docKey('signExampleNote'))}`,
+    ].join('\n')
+  }
+  return `app_id=123&code=456&num=1&key=YOUR_APP_SECRET\n\n# ${t(docKey('signExampleNote'))}`
+})
+
+const exampleCode = computed(() => {
+  if (props.protocol === 'dujiao-next') {
+    const base = requestBase.value || `<${t(docKey('curlHost'))}>/api/v1/upstream`
+    return [
+      'TS=$(date +%s)',
+      `BODY_MD5=$(printf '%s' "" | openssl dgst -md5 | awk '{print $NF}')`,
+      `SIGN=$(printf '%s\\n%s\\n%s\\n%s' "GET" "/api/v1/upstream/products" "$TS" "$BODY_MD5" \\`,
+      `  | openssl dgst -sha256 -hmac "$API_SECRET" | awk '{print $NF}')`,
+      '',
+      `curl -X GET '${base}/products' \\`,
+      '  -H "Dujiao-Next-Api-Key: $API_KEY" \\',
+      '  -H "Dujiao-Next-Timestamp: $TS" \\',
+      '  -H "Dujiao-Next-Signature: $SIGN"',
+    ].join('\n')
+  }
+  const base = requestBase.value || `<${t(docKey('curlHost'))}>/shared`
+  return `curl -X POST '${base}/commodity/items' \\
+  -d 'app_id=YOUR_APP_ID' \\
+  -d 'sign=YOUR_SIGN'`
+})
+
+const endpointMethod = (endpoint: ApiDocsEndpoint) => endpoint.method || docs.value?.method || 'POST'
 
 const loadDocs = async () => {
   loading.value = true
   errorMessage.value = ''
   try {
-    const response = await apiCredentialAPI.getDocs()
+    const response = await apiCredentialAPI.getDocs(props.protocol)
     docs.value = response.data.data
   } catch (err: any) {
     errorMessage.value = err?.message || t('personalCenter.apiDocs.loadFailed')
@@ -88,29 +161,18 @@ const copyText = async (key: string, text: string) => {
 
 const endpointTitle = (key: string) => t(`personalCenter.apiDocs.endpoint.${key}`)
 
-const curlExample = computed(() => {
-  const host = t('personalCenter.apiDocs.curlExampleHost')
-  const url = requestBase.value ? `${requestBase.value}/commodity/items` : `<${host}>/shared/commodity/items`
-  return `curl -X POST '${url}' \\
-  -d 'app_id=YOUR_APP_ID' \\
-  -d 'sign=YOUR_SIGN'`
-})
-
-const signExample = computed(() => {
-  return `app_id=123&code=456&num=1&key=YOUR_APP_SECRET\n\n# ${t('personalCenter.apiDocs.signExampleNote')}`
-})
-
 const handleKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape' && props.visible) close()
 }
 
 watch(
-  () => props.visible,
-  (visible) => {
+  () => [props.visible, props.protocol] as const,
+  ([visible]) => {
     if (visible) {
       activeTab.value = 'config'
       copiedKey.value = ''
-      if (!docs.value && !loading.value) void loadDocs()
+      // 切换协议时重新拉取，保证标题与端点清单跟当前协议一致
+      void loadDocs()
     }
   },
 )
@@ -138,7 +200,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
               <div>
                 <h2 class="text-lg font-semibold text-foreground">{{ t('personalCenter.apiDocs.title') }}</h2>
                 <p class="mt-1 text-xs text-muted-foreground">
-                  {{ docs?.protocol || 'acg-faka' }} · {{ t('personalCenter.apiDocs.subtitle') }}
+                  {{ t(docKey('subtitle')) }}
                 </p>
               </div>
             </div>
@@ -183,20 +245,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
               <!-- 接入配置 -->
               <section v-show="activeTab === 'config'" class="space-y-4">
                 <div>
-                  <h3 class="text-sm font-semibold text-foreground">{{ t('personalCenter.apiDocs.configTitle') }}</h3>
-                  <p class="mt-1 text-xs leading-relaxed text-muted-foreground">{{ t('personalCenter.apiDocs.configDesc') }}</p>
+                  <h3 class="text-sm font-semibold text-foreground">{{ t(docKey('configTitle')) }}</h3>
+                  <p class="mt-1 text-xs leading-relaxed text-muted-foreground">{{ t(docKey('configDesc')) }}</p>
                 </div>
 
                 <div class="overflow-hidden rounded-xl border">
                   <div
-                    v-for="(row, idx) in [
-                      { key: 'fillAddress', label: 'personalCenter.apiDocs.baseUrl', value: origin, copyable: true, hint: 'personalCenter.apiDocs.baseUrlHint' },
-                      { key: 'requestBase', label: 'personalCenter.apiDocs.requestBase', value: requestBase, copyable: true, hint: 'personalCenter.apiDocs.requestBaseHint' },
-                      { key: 'merchantId', label: 'personalCenter.apiDocs.merchantId', value: apiKey || 'YOUR_APP_ID', copyable: !!apiKey, hint: 'personalCenter.apiDocs.merchantIdHint' },
-                      { key: 'merchantSecret', label: 'personalCenter.apiDocs.merchantSecret', value: secretHint, copyable: false },
-                      { key: 'method', label: 'personalCenter.apiDocs.requestMethod', value: docs.method, copyable: false },
-                      { key: 'contentType', label: 'personalCenter.apiDocs.contentType', value: docs.content_type, copyable: false },
-                    ]"
+                    v-for="(row, idx) in configRows"
                     :key="row.key"
                     class="flex items-start justify-between gap-4 px-4 py-3"
                     :class="idx > 0 ? 'border-t' : ''"
@@ -204,8 +259,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
                     <div class="min-w-0">
                       <div class="text-xs font-medium text-muted-foreground">{{ t(row.label) }}</div>
                       <div
-                        class="mt-1 break-all font-mono text-sm text-foreground"
-                        :class="row.key === 'merchantSecret' ? 'font-sans text-xs text-muted-foreground' : ''"
+                        class="mt-1 break-all"
+                        :class="row.mono ? 'font-mono text-sm text-foreground' : 'text-xs leading-relaxed text-muted-foreground'"
                       >
                         {{ row.value }}
                       </div>
@@ -225,19 +280,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
                 </div>
 
                 <p class="rounded-lg bg-info/10 px-3 py-2 text-xs leading-relaxed text-info/90">
-                  {{ t('personalCenter.apiDocs.configNote') }}
+                  {{ t(docKey('configNote')) }}
                 </p>
+
+                <a
+                  v-if="officialDocsUrl"
+                  :href="officialDocsUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                >
+                  <ExternalLink class="h-3.5 w-3.5" />
+                  {{ t(docKey('officialDocsLink')) }}
+                </a>
               </section>
 
               <!-- 请求签名 -->
               <section v-show="activeTab === 'sign'" class="space-y-4">
                 <h3 class="text-sm font-semibold text-foreground">{{ t('personalCenter.apiDocs.signTitle') }}</h3>
-                <p class="text-xs leading-relaxed text-muted-foreground">{{ t('personalCenter.apiDocs.signDesc') }}</p>
-                <p class="rounded-lg bg-secondary/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-                  {{ t('personalCenter.apiDocs.signRule') }}
+                <p class="text-xs leading-relaxed text-muted-foreground">{{ t(docKey('signDesc')) }}</p>
+                <p class="whitespace-pre-line rounded-lg bg-secondary/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                  {{ t(docKey('signRule')) }}
                 </p>
                 <p class="rounded-lg bg-secondary/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-                  {{ t('personalCenter.apiDocs.responseRule') }}
+                  {{ t(docKey('responseRule')) }}
                 </p>
                 <pre class="overflow-x-auto rounded-xl bg-foreground/95 px-4 py-3 text-xs leading-relaxed text-background"><code>{{ signExample }}</code></pre>
               </section>
@@ -246,7 +312,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
               <section v-show="activeTab === 'endpoints'" class="space-y-4">
                 <div>
                   <h3 class="text-sm font-semibold text-foreground">{{ t('personalCenter.apiDocs.endpointsTitle') }}</h3>
-                  <p class="mt-1 text-xs text-muted-foreground">{{ t('personalCenter.apiDocs.endpointsDesc') }}</p>
+                  <p class="mt-1 text-xs text-muted-foreground">{{ t(docKey('endpointsDesc')) }}</p>
                 </div>
                 <div class="overflow-hidden rounded-xl border">
                   <div
@@ -256,7 +322,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
                     :class="idx > 0 ? 'border-t' : ''"
                   >
                     <div class="flex flex-wrap items-center gap-2">
-                      <span class="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary">{{ docs.method }}</span>
+                      <span class="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary">
+                        {{ endpointMethod(endpoint) }}
+                      </span>
                       <code class="font-mono text-xs text-foreground">{{ endpoint.path }}</code>
                       <span
                         v-if="endpoint.legacy"
@@ -282,8 +350,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
                 </div>
 
                 <div class="space-y-1.5 rounded-xl bg-secondary/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-                  <p>{{ t('personalCenter.apiDocs.paramsHint') }}</p>
-                  <p>{{ t('personalCenter.apiDocs.retryHint') }}</p>
+                  <p>{{ t(docKey('paramsHint')) }}</p>
+                  <p>{{ t(docKey('retryHint')) }}</p>
                 </div>
               </section>
 
@@ -291,9 +359,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
               <section v-show="activeTab === 'examples'" class="space-y-4">
                 <div>
                   <h3 class="text-sm font-semibold text-foreground">{{ t('personalCenter.apiDocs.examplesTitle') }}</h3>
-                  <p class="mt-1 text-xs text-muted-foreground">{{ t('personalCenter.apiDocs.examplesDesc') }}</p>
+                  <p class="mt-1 text-xs text-muted-foreground">{{ t(docKey('examplesDesc')) }}</p>
                 </div>
-                <pre class="overflow-x-auto rounded-xl bg-foreground/95 px-4 py-3 text-xs leading-relaxed text-background"><code>{{ curlExample }}</code></pre>
+                <pre class="overflow-x-auto rounded-xl bg-foreground/95 px-4 py-3 text-xs leading-relaxed text-background"><code>{{ exampleCode }}</code></pre>
               </section>
             </template>
           </div>
