@@ -70,6 +70,21 @@ const drawCover = (
   ctx.drawImage(image, x + (width - drawWidth) / 2, y + (height - drawHeight) / 2, drawWidth, drawHeight)
 }
 
+/** 按 contain 方式完整显示图片（等比缩放居中，不裁切）。 */
+const drawContain = (
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+) => {
+  const ratio = Math.min(width / image.width, height / image.height)
+  const drawWidth = image.width * ratio
+  const drawHeight = image.height * ratio
+  ctx.drawImage(image, x + (width - drawWidth) / 2, y + (height - drawHeight) / 2, drawWidth, drawHeight)
+}
+
 const render = async () => {
   rendering.value = true
   renderFailed.value = false
@@ -89,7 +104,12 @@ const render = async () => {
       return measureCanvas.measureText(value).width
     })
 
-    const imageHeight = 660
+    // 商品图区块按原图比例排版（800x600 的图就是 4:3），不再固定近方形框内裁切
+    const imageWidth = POSTER_WIDTH - PADDING * 2
+    const naturalRatio = productImage ? productImage.width / productImage.height : 4 / 3
+    const imageHeight = Math.round(
+      Math.min(Math.max(imageWidth / naturalRatio, imageWidth * 0.5), imageWidth * 1.1),
+    )
     const titleBlockHeight = titleLines.length * 52
     const footerStart = PADDING + 84 + imageHeight + 32 + titleBlockHeight + (props.priceNote ? 34 : 0) + 28
     // 底部的价格 / 二维码区固定高度，留出二维码整体高度
@@ -135,13 +155,15 @@ const render = async () => {
     const imageY = 24 + PADDING + 84
     ctx.save()
     ctx.beginPath()
-    ctx.roundRect(imageX, imageY, POSTER_WIDTH - PADDING * 2, imageHeight, 24)
+    ctx.roundRect(imageX, imageY, imageWidth, imageHeight, 24)
     ctx.clip()
     if (productImage) {
-      drawCover(ctx, productImage, imageX, imageY, POSTER_WIDTH - PADDING * 2, imageHeight)
+      ctx.fillStyle = '#f3f4f6'
+      ctx.fillRect(imageX, imageY, imageWidth, imageHeight)
+      drawContain(ctx, productImage, imageX, imageY, imageWidth, imageHeight)
     } else {
       ctx.fillStyle = '#e5e7eb'
-      ctx.fillRect(imageX, imageY, POSTER_WIDTH - PADDING * 2, imageHeight)
+      ctx.fillRect(imageX, imageY, imageWidth, imageHeight)
     }
     ctx.restore()
 

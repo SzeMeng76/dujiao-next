@@ -398,18 +398,19 @@
                 {{ product.fulfillment_type === 'auto' ? t('atelier.assurance.autoDesc') : t('atelier.assurance.manualDesc') }}
               </span>
             </div>
+
+            <!-- 购买二维码 / 分享海报：跟着购买区，打开页面即可看到 -->
+            <ProductShareCard
+              class="mt-4"
+              :product-title="getLocalizedText(product.title)"
+              :link="shareLink"
+              :price-display="formatPrice(price.final, siteCurrency)"
+              :image-url="currentImage || images[0]"
+              :site-name="siteName"
+              :site-icon-url="siteIconUrl"
+            />
           </aside>
         </div>
-
-        <ProductShareCard
-          class="mt-5"
-          :product-title="getLocalizedText(product.title)"
-          :link="shareLink"
-          :price-display="formatPrice(price.final, siteCurrency)"
-          :image-url="currentImage || images[0]"
-          :site-name="siteName"
-          :site-icon-url="siteIconUrl"
-        />
 
         <div class="mt-8">
           <RouterLink :to="backToListTo" class="theme-pill-link gap-1 pl-2.5 pr-3.5">

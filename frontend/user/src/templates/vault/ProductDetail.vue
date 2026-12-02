@@ -188,6 +188,17 @@
             <component :is="product.fulfillment_type === 'manual' ? Pencil : TicketCheck" class="h-[22px] w-[22px] flex-none" />
             <span class="text-sm font-semibold">{{ product.fulfillment_type === 'manual' ? t('productDetail.deliveryReassuranceManual') : t('productDetail.deliveryReassurance') }}</span>
           </div>
+
+          <!-- 购买二维码 / 分享海报：紧跟交付提示，打开页面即可看到，不用滚到页底 -->
+          <ProductShareCard
+            class="mt-4"
+            :product-title="getLocalizedText(product.title)"
+            :link="shareLink"
+            :price-display="formatPrice(product.price_amount, siteCurrency)"
+            :image-url="currentImage || images[0]"
+            :site-name="siteName"
+            :site-icon-url="siteIconUrl"
+          />
         </aside>
 
         <!-- 左列下半：详情 + 相关文章，与上方图区同列，随页面滚动 -->
@@ -217,16 +228,6 @@
           </section>
         </div>
       </div>
-
-      <ProductShareCard
-        class="mt-5"
-        :product-title="getLocalizedText(product.title)"
-        :link="shareLink"
-        :price-display="formatPrice(product.price_amount, siteCurrency)"
-        :image-url="currentImage || images[0]"
-        :site-name="siteName"
-        :site-icon-url="siteIconUrl"
-      />
 
       <div class="py-6 text-center">
         <Button as-child variant="ghost" size="sm" class="rounded-full"><RouterLink :to="backToListTo"><ArrowLeft /> {{ t('productDetail.backToProducts') }}</RouterLink></Button>

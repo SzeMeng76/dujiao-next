@@ -193,6 +193,17 @@
                 <p v-if="affiliateRateHint" class="text-center text-xs text-muted-foreground">{{ affiliateRateHint }}</p>
               </div>
             </div>
+
+            <!-- 购买二维码 / 分享海报：跟着购买区，打开页面即可看到 -->
+            <ProductShareCard
+              class="mt-5"
+              :product-title="getLocalizedText(product.title)"
+              :link="shareLink"
+              :price-display="formatPrice(price.final, siteCurrency)"
+              :image-url="currentImage || images[0]"
+              :site-name="siteName"
+              :site-icon-url="siteIconUrl"
+            />
           </div>
 
           <div v-if="product.content || relatedPosts.length" class="min-w-0 space-y-5 lg:col-span-7 lg:space-y-6">
@@ -228,16 +239,6 @@
             </section>
           </div>
         </div>
-
-        <ProductShareCard
-          class="mt-5"
-          :product-title="getLocalizedText(product.title)"
-          :link="shareLink"
-          :price-display="formatPrice(price.final, siteCurrency)"
-          :image-url="currentImage || images[0]"
-          :site-name="siteName"
-          :site-icon-url="siteIconUrl"
-        />
 
         <div class="mt-8">
           <router-link :to="backToListTo" class="theme-pill-link gap-1 pl-2.5 pr-3.5">
