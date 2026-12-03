@@ -632,7 +632,11 @@ export interface AdminSiteConnection {
   status?: string
   is_active: boolean
   last_ping_at?: string
+  last_ping_ok?: boolean
   last_ping_status?: string
+  last_balance?: string
+  last_balance_currency?: string
+  last_balance_at?: string
   exchange_rate?: number
   price_markup_percent?: number
   price_rounding_mode?: string

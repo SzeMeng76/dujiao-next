@@ -289,8 +289,16 @@ func (s *Service) Ping(id uint) (*PingResult, error) {
 	conn.LastPingAt = &now
 	conn.LastPingOK = pingErr == nil
 
-	if pingErr == nil && conn.Status == constants.ConnectionStatusPending {
-		conn.Status = constants.ConnectionStatusActive
+	if pingErr == nil {
+		if conn.Status == constants.ConnectionStatusPending {
+			conn.Status = constants.ConnectionStatusActive
+		}
+		// 余额随 Ping 一起刷新；旧版上游不返回余额，保留原值避免误清空。
+		if result != nil && result.Balance != "" {
+			conn.LastBalance = result.Balance
+			conn.LastBalanceCurrency = result.Currency
+			conn.LastBalanceAt = &now
+		}
 	}
 
 	// 更新连接状态（不管 ping 是否成功）

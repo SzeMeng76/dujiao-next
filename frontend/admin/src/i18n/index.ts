@@ -369,6 +369,7 @@ const messages = {
         protocol: '协议',
         markup: '加价',
         status: '状态',
+        balance: '余额',
         lastPing: '最后 Ping',
         actions: '操作',
       },
@@ -420,6 +421,7 @@ const messages = {
       ping: {
         success: 'Ping 成功',
         successWithCurrency: 'Ping 成功（上游币种 {currency}）',
+        successWithBalance: 'Ping 成功（上游余额 {balance}{currency}）',
         failed: 'Ping 失败',
         loading: 'Ping...',
       },
@@ -431,6 +433,7 @@ const messages = {
         success: '已成功更新 {count} 个商品价格',
         autoFailed: '连接已保存，但自动重算价格失败',
       },
+      balanceHint: '点击 Ping 探测上游余额',
       empty: '暂无数据',
     },
     productMappings: {
@@ -5417,6 +5420,7 @@ const messages = {
         protocol: '協議',
         markup: '加價',
         status: '狀態',
+        balance: '餘額',
         lastPing: '最後 Ping',
         actions: '操作',
       },
@@ -5468,6 +5472,7 @@ const messages = {
       ping: {
         success: 'Ping 成功',
         successWithCurrency: 'Ping 成功（上游幣種 {currency}）',
+        successWithBalance: 'Ping 成功（上游餘額 {balance}{currency}）',
         failed: 'Ping 失敗',
         loading: 'Ping...',
       },
@@ -5479,6 +5484,7 @@ const messages = {
         success: '已成功更新 {count} 個商品價格',
         autoFailed: '連線已儲存，但自動重算價格失敗',
       },
+      balanceHint: '點擊 Ping 探測上游餘額',
       empty: '暫無資料',
     },
     productMappings: {
@@ -10466,6 +10472,7 @@ const messages = {
         protocol: 'Protocol',
         markup: 'Markup',
         status: 'Status',
+        balance: 'Balance',
         lastPing: 'Last Ping',
         actions: 'Actions',
       },
@@ -10517,6 +10524,7 @@ const messages = {
       ping: {
         success: 'Ping succeeded',
         successWithCurrency: 'Ping succeeded (upstream currency: {currency})',
+        successWithBalance: 'Ping succeeded (upstream balance: {balance}{currency})',
         failed: 'Ping failed',
         loading: 'Pinging...',
       },
@@ -10528,6 +10536,7 @@ const messages = {
         success: 'Successfully updated {count} product prices',
         autoFailed: 'Connection saved, but recalculating prices failed',
       },
+      balanceHint: 'Ping to fetch the upstream balance',
       empty: 'No data',
     },
     productMappings: {
