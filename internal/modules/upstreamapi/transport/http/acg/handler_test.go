@@ -179,15 +179,18 @@ func (s fakeSettings) GetSiteCurrency(string) (string, error) {
 }
 
 type fakeProducts struct {
-	product   *productdomain.Product
-	listCalls int
+	product        *productdomain.Product
+	listCalls      int
+	lastCategoryID uint
 }
 
 func (s *fakeProducts) GetAdminByID(string) (*productdomain.Product, error) { return s.product, nil }
 
-func (s *fakeProducts) ListForUpstreamSync(_ *time.Time, _ bool, _ int, _ int) ([]productdomain.Product, int64, error) {
+func (s *fakeProducts) ListForUpstreamSync(_ *time.Time, _ bool, _ int, _ int, categoryID uint) ([]productdomain.Product, int64, error) {
 	s.listCalls++
-	if s.listCalls > 1 {
+	s.lastCategoryID = categoryID
+	// 与真实查询一致：传了分类就只返回该分类的商品。
+	if categoryID != 0 && categoryID != s.product.CategoryID {
 		return nil, 0, nil
 	}
 	return []productdomain.Product{*s.product}, 1, nil
@@ -198,7 +201,10 @@ func (*fakeProducts) ApplyAutoStockCounts([]productdomain.Product) error { retur
 type fakeCategories struct{}
 
 func (fakeCategories) List() ([]categorydomain.Category, error) {
-	return []categorydomain.Category{{ID: 3, NameJSON: jsonmap.JSON{"zh-CN": "卡密"}}}, nil
+	return []categorydomain.Category{
+		{ID: 3, NameJSON: jsonmap.JSON{"zh-CN": "卡密"}},
+		{ID: 4, NameJSON: jsonmap.JSON{"zh-CN": "会员"}},
+	}, nil
 }
 
 type fakeRefs struct {
@@ -475,6 +481,57 @@ func TestItemsListsMultiSKUProductWithCategoryConfig(t *testing.T) {
 	for _, want := range []string{"[category]", "白色=", "黑色=", "20.00"} {
 		if !strings.Contains(config, want) {
 			t.Fatalf("config must contain %q, got %q", want, config)
+		}
+	}
+}
+
+// category_id 是本站扩展参数：不传维持全量目录，传了只返回该分类的节点，
+// 并把过滤下推到商品查询。显式传 0 或非法值必须报错，不能静默回落成全量，
+// 否则下游会把别的分类的商品也收进来。
+func TestItemsFiltersByCategoryID(t *testing.T) {
+	handler, _, _, _, products := newTestHandler(t)
+
+	tree, ok := postForm(t, handler.Items, signedForm(map[string]string{
+		"app_id": "key-1", "category_id": "3",
+	}))["data"].([]interface{})
+	if !ok {
+		t.Fatalf("expected category tree, got %v", tree)
+	}
+	if len(tree) != 1 {
+		t.Fatalf("filtered tree must contain exactly one category, got %v", tree)
+	}
+	category, _ := tree[0].(map[string]interface{})
+	if category["id"] != float64(3) {
+		t.Fatalf("category id = %v, want 3", category["id"])
+	}
+	if children, _ := category["children"].([]interface{}); len(children) != 1 {
+		t.Fatalf("expected the product under category 3, got %v", children)
+	}
+	if products.lastCategoryID != 3 {
+		t.Fatalf("category must be forwarded to the product query, got %d", products.lastCategoryID)
+	}
+
+	empty, ok := postForm(t, handler.Items, signedForm(map[string]string{
+		"app_id": "key-1", "category_id": "4",
+	}))["data"].([]interface{})
+	if !ok || len(empty) != 1 {
+		t.Fatalf("category 4 must be returned as an empty node, got %v", empty)
+	}
+	if children, _ := empty[0].(map[string]interface{})["children"].([]interface{}); len(children) != 0 {
+		t.Fatalf("category 4 has no products, got %v", children)
+	}
+
+	full, _ := postForm(t, handler.Items, signedForm(map[string]string{"app_id": "key-1"}))["data"].([]interface{})
+	if len(full) != 2 {
+		t.Fatalf("unfiltered call must keep the full tree, got %v", full)
+	}
+
+	for _, raw := range []string{"abc", "0", "-1"} {
+		payload := postForm(t, handler.Items, signedForm(map[string]string{
+			"app_id": "key-1", "category_id": raw,
+		}))
+		if payload["code"] != float64(0) || payload["msg"] != msgBadCategory {
+			t.Fatalf("category_id=%q must be rejected, got %v", raw, payload)
 		}
 	}
 }

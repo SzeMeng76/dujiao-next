@@ -15,7 +15,7 @@ const DocsBasePath = "/shared"
 func Endpoints() []protocoldocs.Endpoint {
 	endpoints := []protocoldocs.Endpoint{
 		{Path: "/authentication/connect", Key: "connect", Params: []string{}, Response: `{shopName, balance}`},
-		{Path: "/commodity/items", Key: "items", Params: []string{}, Response: `[{id, name, children:[product]}]`},
+		{Path: "/commodity/items", Key: "items", Params: []string{"category_id"}, Response: `[{id, name, children:[product]}]`},
 		{Path: "/commodity/item", Key: "item", Params: []string{"code"}, Response: `{code, name, price, stock, minimum, maximum, config, ...}`},
 		{Path: "/commodity/stock", Key: "stock", Params: []string{"code", "race"}, Response: `{stock}`},
 		{Path: "/commodity/valuation", Key: "valuation", Params: []string{"code", "race", "num"}, Response: `{price, currency_code}`},

@@ -35,13 +35,20 @@ func (h *Handler) Connect(c *gin.Context) {
 // ── 目录 ───────────────────────────────────────────────────
 
 // Items POST /shared/commodity/items —— 分类树，children 为商品。
+// 可选参数 category_id：传了只返回该分类的节点，不传维持全量目录。
 func (h *Handler) Items(c *gin.Context) {
-	credential, _, ok := h.authenticate(c)
+	credential, form, ok := h.authenticate(c)
 	if !ok {
 		return
 	}
 
-	products, err := h.allProducts()
+	categoryID, ok := parseCategoryID(form["category_id"])
+	if !ok {
+		respondError(c, msgBadCategory)
+		return
+	}
+
+	products, err := h.allProducts(categoryID)
 	if err != nil {
 		logger.Errorw("acg_supply_list_products_failed", "error", err)
 		respondError(c, "商品读取失败")
@@ -76,6 +83,9 @@ func (h *Handler) Items(c *gin.Context) {
 		tree = append(tree, gin.H{"id": 0, "name": "默认分类", "children": uncategorized})
 	}
 	for _, category := range categories {
+		if categoryID != 0 && category.ID != categoryID {
+			continue
+		}
 		children := byCategory[category.ID]
 		if children == nil {
 			children = []gin.H{}
@@ -90,11 +100,12 @@ func (h *Handler) Items(c *gin.Context) {
 }
 
 // allProducts 全量分页拉取（含下架，由 status 字段表达）并补齐库存计数。
-func (h *Handler) allProducts() ([]productdomain.Product, error) {
+// categoryID 非 0 时只拉取该分类下的商品。
+func (h *Handler) allProducts(categoryID uint) ([]productdomain.Product, error) {
 	const pageSize = 200
 	collected := make([]productdomain.Product, 0, pageSize)
 	for page := 1; ; page++ {
-		items, total, err := h.base.Products.ListForUpstreamSync(nil, true, page, pageSize)
+		items, total, err := h.base.Products.ListForUpstreamSync(nil, true, page, pageSize, categoryID)
 		if err != nil {
 			return nil, err
 		}
@@ -105,6 +116,21 @@ func (h *Handler) allProducts() ([]productdomain.Product, error) {
 	}
 	h.hydrateStock(collected)
 	return collected, nil
+}
+
+// parseCategoryID 解析可选的 category_id 表单参数：缺省表示不按分类过滤。
+// 显式传 0 或非法值一律拒绝——分类树里的 0 是「默认分类」伪节点，不能当过滤条件，
+// 静默回落成全量目录会让下游把别的分类的商品也收进来。
+func parseCategoryID(raw string) (uint, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, true
+	}
+	id, err := strconv.ParseUint(raw, 10, 32)
+	if err != nil || id == 0 {
+		return 0, false
+	}
+	return uint(id), true
 }
 
 // Item POST /shared/commodity/item（code）

@@ -50,6 +50,9 @@ const (
 	msgUnknownKey  = "商户ID不存在"
 	msgDisabled    = "商户被禁用"
 	msgBadSecret   = "密钥错误"
+	// msgBadCategory 只可能出现在本站扩展参数 category_id 上：
+	// 标准 acg 客户端不会发这个参数，因此不影响既有下游的文案分类。
+	msgBadCategory = "分类参数错误"
 )
 
 const lastUsedThrottle = time.Minute
