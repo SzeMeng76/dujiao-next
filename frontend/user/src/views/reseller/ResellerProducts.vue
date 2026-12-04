@@ -20,12 +20,8 @@
       </template>
     </ResellerSectionHeader>
 
-    <Alert
-      v-if="markupAlert"
-      :variant="pageAlertVariant(markupAlert.level)"
-      :class="pageAlertToneClass(markupAlert.level)"
-    >
-      <AlertDescription>{{ markupAlert.message }}</AlertDescription>
+    <Alert v-if="alert" :variant="pageAlertVariant(alert.level)" :class="pageAlertToneClass(alert.level)">
+      <AlertDescription>{{ alert.message }}</AlertDescription>
     </Alert>
 
     <div class="grid gap-4 md:grid-cols-3">
@@ -33,28 +29,30 @@
         <div class="flex items-center justify-between gap-3">
           <div>
             <p class="text-xs font-semibold text-muted-foreground">{{ t('resellerConsole.products.cards.defaultMarkup') }}</p>
-            <form class="mt-2 flex items-center gap-2" @submit.prevent="saveDefaultMarkup">
-              <Input
-                v-model="markupInput"
-                type="number"
-                inputmode="decimal"
-                min="0"
-                step="0.01"
-                class="h-9 w-28 tabular-nums"
-                :aria-label="t('resellerConsole.products.cards.defaultMarkupInputLabel')"
-                :disabled="savingMarkup || !profile"
-              />
-              <span class="tabular-nums text-sm font-bold text-foreground">%</span>
-              <Button type="submit" size="sm" :disabled="savingMarkup || !markupDirty">
-                {{ savingMarkup ? t('resellerConsole.products.cards.defaultMarkupSaving') : t('resellerConsole.products.cards.defaultMarkupSave') }}
-              </Button>
-            </form>
+            <div class="mt-2 tabular-nums text-2xl font-bold text-foreground">{{ profile?.default_markup_percent || '0.00' }}%</div>
           </div>
           <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <Percent class="h-5 w-5" />
           </span>
         </div>
         <p class="mt-3 text-sm text-muted-foreground">{{ t('resellerConsole.products.cards.defaultMarkupDescription') }}</p>
+        <form v-if="canEditDefaultMarkup" class="mt-3 flex items-center gap-2" @submit.prevent="saveDefaultMarkup">
+          <div class="relative min-w-0 flex-1">
+            <Input
+              v-model="defaultMarkupInput"
+              type="text"
+              inputmode="decimal"
+              class="h-9 pr-7 tabular-nums"
+              :aria-label="t('resellerConsole.products.cards.defaultMarkup')"
+              :placeholder="t('resellerConsole.products.cards.defaultMarkupPlaceholder')"
+              :disabled="savingDefaultMarkup"
+            />
+            <span class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">%</span>
+          </div>
+          <Button type="submit" size="sm" class="shrink-0" :disabled="savingDefaultMarkup || !defaultMarkupInput.trim()">
+            {{ savingDefaultMarkup ? t('resellerConsole.products.cards.savingDefaultMarkup') : t('resellerConsole.products.cards.saveDefaultMarkup') }}
+          </Button>
+        </form>
       </Card>
       <Card class="p-5">
         <div class="flex items-center justify-between gap-3">
@@ -98,7 +96,7 @@
       </div>
     </Card>
 
-    <ResellerProductSettingsPanel :key="panelKey" :embedded="true" />
+    <ResellerProductSettingsPanel ref="productPanelRef" :embedded="true" />
   </div>
 </template>
 
@@ -106,76 +104,84 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ExternalLink, Gauge, Globe, Percent, ShoppingBag, SlidersHorizontal, Tag, ToggleLeft } from 'lucide-vue-next'
-import type { ResellerDomainData } from '../../api/types'
+import { resellerAPI, type ResellerDomainData, type ResellerManagementProfileData } from '../../api'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { resellerAPI } from '../../api'
-import { pageAlertToneClass, pageAlertVariant, type PageAlert } from '../../utils/alerts'
 import ResellerSectionHeader from '../../components/reseller-console/ResellerSectionHeader.vue'
 import ResellerProductSettingsPanel from '../personal/ResellerProductSettingsPanel.vue'
 import { useResellerProfile } from '../../composables/reseller/useResellerProfile'
 import {
   RESELLER_DOMAIN_STATUS_ACTIVE,
   RESELLER_DOMAIN_VERIFICATION_VERIFIED,
+  RESELLER_PROFILE_STATUS_ACTIVE,
 } from '../../constants/reseller'
+import { pageAlertToneClass, pageAlertVariant, type PageAlert } from '../../utils/alerts'
+import { validateResellerDefaultMarkup } from '../../utils/resellerProductSettings'
 
 const { t } = useI18n()
 const { snapshot, load } = useResellerProfile()
+const alert = ref<PageAlert | null>(null)
+const defaultMarkupInput = ref('0.00')
+const savingDefaultMarkup = ref(false)
+const productPanelRef = ref<{ reload?: () => Promise<void> } | null>(null)
 
 const isActiveVerifiedDomain = (domain: ResellerDomainData) =>
   domain.status === RESELLER_DOMAIN_STATUS_ACTIVE &&
   domain.verification_status === RESELLER_DOMAIN_VERIFICATION_VERIFIED
 
 const profile = computed(() => snapshot.value?.profile || null)
-
-const markupInput = ref<string | number>('')
-const savingMarkup = ref(false)
-const markupAlert = ref<PageAlert | null>(null)
-const panelKey = ref(0)
-
-// <input type="number"> 上 v-model 会把值转成 number，统一先转字符串再处理。
-const normalizedMarkupInput = computed(() => String(markupInput.value ?? '').trim())
-
-const markupDirty = computed(() => {
-  const next = normalizedMarkupInput.value
-  if (next === '') return false
-  return Number(next) !== Number(profile.value?.default_markup_percent || 0)
-})
-
-watch(
-  () => profile.value?.default_markup_percent,
-  (value) => {
-    markupInput.value = value ?? '0.00'
-  },
-  { immediate: true },
-)
-
-const saveDefaultMarkup = async () => {
-  const next = normalizedMarkupInput.value
-  if (!next || savingMarkup.value) return
-  savingMarkup.value = true
-  markupAlert.value = null
-  try {
-    await resellerAPI.updateDefaultMarkup({ default_markup_percent: next })
-    await load()
-    // 默认加价变化会影响未单独配置商品的生效价，重新挂载商品列表以刷新展示。
-    panelKey.value += 1
-    markupAlert.value = { level: 'success', message: t('resellerConsole.products.cards.defaultMarkupSaveSuccess') }
-  } catch (err) {
-    const message = err instanceof Error && err.message ? err.message : t('resellerConsole.products.cards.defaultMarkupSaveFailed')
-    markupAlert.value = { level: 'error', message }
-  } finally {
-    savingMarkup.value = false
-  }
-}
+const canEditDefaultMarkup = computed(() => profile.value?.status === RESELLER_PROFILE_STATUS_ACTIVE)
 const primaryDomain = computed(() => {
   const domains = snapshot.value?.domains || []
   const activeDomains = domains.filter(isActiveVerifiedDomain)
   return (activeDomains.find((item) => item.is_primary) || activeDomains[0])?.domain || ''
 })
 const primaryDomainUrl = computed(() => (primaryDomain.value ? `https://${primaryDomain.value}` : ''))
+
+watch(
+  () => profile.value?.default_markup_percent,
+  (val) => {
+    defaultMarkupInput.value = val || '0.00'
+  },
+  { immediate: true },
+)
+
+const saveDefaultMarkup = async () => {
+  if (savingDefaultMarkup.value) return
+  alert.value = null
+  const validation = validateResellerDefaultMarkup(defaultMarkupInput.value, profile.value?.max_markup_percent)
+  if (!validation.ok) {
+    alert.value = {
+      level: 'error',
+      message:
+        validation.errorKey === 'exceeded'
+          ? t('resellerConsole.products.cards.defaultMarkupExceeded', { max: profile.value?.max_markup_percent || '0.00' })
+          : t('resellerConsole.products.cards.defaultMarkupInvalid'),
+    }
+    return
+  }
+
+  savingDefaultMarkup.value = true
+  try {
+    const response = await resellerAPI.updateDefaultMarkup({ default_markup_percent: validation.value })
+    const updatedProfile = response.data?.data as ResellerManagementProfileData | undefined
+    if (updatedProfile && snapshot.value) {
+      snapshot.value = { ...snapshot.value, profile: updatedProfile }
+      defaultMarkupInput.value = updatedProfile.default_markup_percent || '0.00'
+    } else {
+      await load()
+    }
+    await productPanelRef.value?.reload?.()
+    alert.value = { level: 'success', message: t('resellerConsole.products.cards.defaultMarkupSaveSuccess') }
+  } catch (err) {
+    const message = err instanceof Error && err.message ? err.message : t('personalCenter.common.saveFailed')
+    alert.value = { level: 'error', message }
+  } finally {
+    savingDefaultMarkup.value = false
+  }
+}
 
 const ruleHints = computed(() => [
   {
