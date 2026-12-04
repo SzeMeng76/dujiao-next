@@ -228,7 +228,7 @@ const form = reactive({
   footer_links: [] as FooterLinkItem[],
   storefront_template: 'classic' as 'classic' | 'vault' | 'atelier',
   template_mode: 'card' as 'card' | 'list',
-  default_theme: 'dark' as 'light' | 'dark' | 'system',
+  default_theme: 'light' as 'light' | 'dark' | 'system',
   home_category_limit: 10 as number,
 })
 
@@ -485,10 +485,10 @@ const fetchSettings = async () => {
         ? rawStorefrontTemplate
         : 'classic'
 
-      const rawDefaultTheme = String(data.default_theme || 'dark').trim()
-      form.default_theme = rawDefaultTheme === 'light' || rawDefaultTheme === 'system'
+      const rawDefaultTheme = String(data.default_theme || 'light').trim()
+      form.default_theme = rawDefaultTheme === 'dark' || rawDefaultTheme === 'system'
         ? rawDefaultTheme
-        : 'dark'
+        : 'light'
 
       form.home_category_limit = clampNumber(data.home_category_limit, 1, 20, 10)
     }
