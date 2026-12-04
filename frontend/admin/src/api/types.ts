@@ -1211,6 +1211,8 @@ export interface AdminResellerWithdraw {
   id: number
   reseller_id: number
   amount: number | string
+  fee_amount?: number | string
+  actual_amount?: number | string
   currency: string
   channel: string
   account: string

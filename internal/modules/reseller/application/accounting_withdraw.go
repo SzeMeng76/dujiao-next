@@ -196,7 +196,7 @@ func (s *AccountingWithdrawService) notifyWithdrawSubmitted(row *resellerdomain.
 	)
 }
 
-func (s *AccountingWithdrawService) ReviewWithdraw(adminID uint, withdrawID uint, action string, rejectReason string) (*resellerdomain.WithdrawRequest, error) {
+func (s *AccountingWithdrawService) ReviewWithdraw(adminID uint, withdrawID uint, action string, rejectReason string, fee money.Amount) (*resellerdomain.WithdrawRequest, error) {
 	if s == nil || s.store == nil || withdrawID == 0 {
 		return nil, productcontract.ErrNotFound
 	}
@@ -222,6 +222,7 @@ func (s *AccountingWithdrawService) ReviewWithdraw(adminID uint, withdrawID uint
 		if act == resellercontract.WithdrawActionReject {
 			req.Status = resellerdomain.WithdrawStatusRejected
 			req.RejectReason = strings.TrimSpace(rejectReason)
+			req.FeeAmount = money.FromDecimal(decimal.Zero)
 			if err := store.BatchUpdateLedgerEntriesByWithdrawID(withdrawID, map[string]interface{}{
 				"status":              resellerdomain.LedgerStatusAvailable,
 				"withdraw_request_id": nil,
@@ -229,6 +230,12 @@ func (s *AccountingWithdrawService) ReviewWithdraw(adminID uint, withdrawID uint
 				return err
 			}
 		} else {
+			// 手续费只允许落在 [0, 提现金额) 区间：负数会把实际打款金额做大，
+			// 等于或超过提现金额则等于不付款，两者都不允许。
+			if fee.Decimal.IsNegative() || fee.Decimal.GreaterThanOrEqual(req.Amount.Decimal) {
+				return resellercontract.ErrWithdrawFeeInvalid
+			}
+			req.FeeAmount = money.FromDecimal(fee.Decimal)
 			req.Status = resellerdomain.WithdrawStatusPaid
 			req.RejectReason = ""
 			if err := store.BatchUpdateLedgerEntriesByWithdrawID(withdrawID, map[string]interface{}{
