@@ -984,8 +984,7 @@
         "amount": "Amount",
         "status": "Status",
         "availableAt": "Available At",
-        "createdAt": "Created At",
-        "channelFeeHint": "Gross {gross} · channel fee −{fee}"
+        "createdAt": "Created At"
       },
       "withdrawTable": {
         "amount": "Amount",
