@@ -106,6 +106,7 @@ func (c *Container) initIntegrationServices() {
 		Connections: c.SiteConnectionService,
 		Media:       mediaCore,
 		Maintenance: c.MaintenanceRepo,
+		NewProducts: c.NewProductRepo,
 	})
 	if err != nil {
 		logger.Errorw("provider_init_product_mapping_failed", "error", err)

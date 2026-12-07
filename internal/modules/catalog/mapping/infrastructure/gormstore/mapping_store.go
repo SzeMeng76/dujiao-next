@@ -9,6 +9,7 @@ import (
 	"github.com/dujiao-next/internal/persistence/gormutil"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // MappingStore 是 Catalog 上游映射端口的 GORM 实现。
@@ -332,4 +333,74 @@ func (r *MaintenanceStore) DeleteRunsBefore(before time.Time) (int64, error) {
 		}
 		deleted += int64(len(ids))
 	}
+}
+
+// NewProductStore 是上游新品待处理队列的 GORM 实现。
+type NewProductStore struct {
+	db *gorm.DB
+}
+
+var _ mappingcontract.UpstreamNewProductRepository = (*NewProductStore)(nil)
+
+func NewNewProductStore(db *gorm.DB) *NewProductStore {
+	return &NewProductStore{db: db}
+}
+
+// newProductUpsertChunk 单批写入行数，避免一次 INSERT 占用 SQLite 写连接过久。
+const newProductUpsertChunk = 200
+
+func (r *NewProductStore) UpsertPending(items []mappingdomain.UpstreamNewProduct) error {
+	if len(items) == 0 {
+		return nil
+	}
+	return r.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "connection_id"}, {Name: "upstream_product_id"}},
+		DoNothing: true,
+	}).CreateInBatches(items, newProductUpsertChunk).Error
+}
+
+func (r *NewProductStore) ListPending(filter mappingcontract.NewProductFilter) ([]mappingdomain.UpstreamNewProduct, int64, error) {
+	query := r.db.Model(&mappingdomain.UpstreamNewProduct{}).
+		Where("status = ?", mappingdomain.UpstreamNewProductPending).
+		Where("NOT EXISTS (SELECT 1 FROM product_mappings pm WHERE pm.deleted_at IS NULL " +
+			"AND pm.connection_id = upstream_new_products.connection_id " +
+			"AND pm.upstream_product_id = upstream_new_products.upstream_product_id)")
+	if filter.ConnectionID > 0 {
+		query = query.Where("connection_id = ?", filter.ConnectionID)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	page := filter.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := filter.PageSize
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	if pageSize > 200 {
+		pageSize = 200
+	}
+
+	var items []mappingdomain.UpstreamNewProduct
+	if err := query.Order("first_seen_at DESC, id DESC").
+		Limit(pageSize).
+		Offset((page - 1) * pageSize).
+		Find(&items).Error; err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+func (r *NewProductStore) Ignore(connectionID uint, upstreamProductIDs []uint) error {
+	if connectionID == 0 || len(upstreamProductIDs) == 0 {
+		return nil
+	}
+	return r.db.Model(&mappingdomain.UpstreamNewProduct{}).
+		Where("connection_id = ? AND upstream_product_id IN ?", connectionID, upstreamProductIDs).
+		Update("status", mappingdomain.UpstreamNewProductIgnored).Error
 }

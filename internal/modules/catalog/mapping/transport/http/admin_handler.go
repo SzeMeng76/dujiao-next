@@ -30,6 +30,8 @@ type ProductMappingService interface {
 	ListUpstreamProducts(connectionID uint, page, pageSize int, search string) (*upstream.ProductListResult, error)
 	ListMaintenanceRuns(filter mappingcontract.MaintenanceRunFilter) ([]mappingdomain.MaintenanceRun, int64, error)
 	ListMaintenanceChanges(runID uint, page, pageSize int) ([]mappingdomain.MaintenanceChange, int64, error)
+	ListNewUpstreamProducts(filter mappingcontract.NewProductFilter) ([]mappingdomain.UpstreamNewProduct, int64, error)
+	IgnoreNewUpstreamProducts(connectionID uint, upstreamProductIDs []uint) error
 	GetMappedUpstreamIDs(connectionID uint) ([]uint, error)
 	ListUpstreamCategories(connectionID uint) ([]upstream.UpstreamCategory, bool, error)
 	ListUpstreamCategoryCounts(ctx context.Context, connectionID uint) (map[uint]int, int, error)
@@ -564,4 +566,46 @@ func (h *AdminHandler) ListMaintenanceChanges(c *gin.Context) {
 		"page":      page,
 		"page_size": pageSize,
 	})
+}
+
+// ListUpstreamNewProducts 上游新品待处理列表。
+func (h *AdminHandler) ListUpstreamNewProducts(c *gin.Context) {
+	page, pageSize := ginutil.ParsePaginationWithKeys(c, "page", "page_size", 20)
+	connectionID, _ := ginutil.ParseQueryUint(c.Query("connection_id"), false)
+
+	items, total, err := h.service.ListNewUpstreamProducts(mappingcontract.NewProductFilter{
+		ConnectionID: connectionID,
+		Page:         page,
+		PageSize:     pageSize,
+	})
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.upstream_products_fetch_failed", err)
+		return
+	}
+
+	response.Success(c, gin.H{
+		"items":     items,
+		"total":     total,
+		"page":      page,
+		"page_size": pageSize,
+	})
+}
+
+// IgnoreUpstreamNewProducts 忽略指定的上游新品。
+func (h *AdminHandler) IgnoreUpstreamNewProducts(c *gin.Context) {
+	var req struct {
+		ConnectionID       uint   `json:"connection_id"`
+		UpstreamProductIDs []uint `json:"upstream_product_ids"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.ConnectionID == 0 || len(req.UpstreamProductIDs) == 0 {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
+		return
+	}
+
+	if err := h.service.IgnoreNewUpstreamProducts(req.ConnectionID, req.UpstreamProductIDs); err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.upstream_products_fetch_failed", err)
+		return
+	}
+
+	response.Success(c, gin.H{"ignored": len(req.UpstreamProductIDs)})
 }

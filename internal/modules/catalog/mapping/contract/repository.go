@@ -123,3 +123,20 @@ type MaintenanceRepository interface {
 	// DeleteRunsBefore 清理旧批次及其明细，返回删除的批次数。
 	DeleteRunsBefore(before time.Time) (int64, error)
 }
+
+// NewProductFilter 是上游新品待处理列表的筛选条件。
+type NewProductFilter struct {
+	ConnectionID uint
+	Page         int
+	PageSize     int
+}
+
+// UpstreamNewProductRepository 是上游新品待处理队列的持久化端口。
+type UpstreamNewProductRepository interface {
+	// UpsertPending 批量登记新发现的上游商品；已存在（含已忽略）的记录保持原状。
+	UpsertPending(items []mappingdomain.UpstreamNewProduct) error
+	// ListPending 返回仍待处理、且尚未映射到本地的商品。
+	ListPending(filter NewProductFilter) ([]mappingdomain.UpstreamNewProduct, int64, error)
+	// Ignore 把指定商品标记为忽略，后续扫描不再提示。
+	Ignore(connectionID uint, upstreamProductIDs []uint) error
+}

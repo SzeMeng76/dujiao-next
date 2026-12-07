@@ -26,6 +26,7 @@ type Options struct {
 	Media        mappingcontract.MediaRecorder
 	Transactions mappingcontract.UnitOfWork
 	Maintenance  mappingcontract.MaintenanceRepository
+	NewProducts  mappingcontract.UpstreamNewProductRepository
 }
 
 // Service 承载本地商品与上游站点之间的映射用例。
@@ -41,6 +42,7 @@ type Service struct {
 	categoryCreator mappingcontract.CategoryCreator
 	settings        mappingcontract.SettingsProvider
 	maintenance     mappingcontract.MaintenanceRepository
+	newProducts     mappingcontract.UpstreamNewProductRepository
 }
 
 func NewService(options Options) (*Service, error) {
@@ -57,6 +59,7 @@ func NewService(options Options) (*Service, error) {
 		media:        options.Media,
 		transactions: options.Transactions,
 		maintenance:  options.Maintenance,
+		newProducts:  options.NewProducts,
 	}, nil
 }
 

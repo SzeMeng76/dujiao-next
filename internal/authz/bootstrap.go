@@ -181,6 +181,8 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/upstream-category-counts", Action: "GET"},
 				{Object: "/admin/upstream-maintenance/runs", Action: "GET"},
 				{Object: "/admin/upstream-maintenance/runs/:id/changes", Action: "GET"},
+				{Object: "/admin/upstream-new-products", Action: "GET"},
+				{Object: "/admin/upstream-new-products/ignore", Action: "POST"},
 				{Object: "/admin/resellers/operations/overview", Action: "GET"},
 				{Object: "/admin/resellers/profiles", Action: "GET"},
 				{Object: "/admin/resellers/profiles/:id", Action: "GET"},

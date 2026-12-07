@@ -97,6 +97,7 @@ func AutoMigrate() error {
 		&mappingdomain.SKUMapping{},
 		&mappingdomain.MaintenanceRun{},
 		&mappingdomain.MaintenanceChange{},
+		&mappingdomain.UpstreamNewProduct{},
 		&procurementdomain.Order{},
 		&downstreamcallbackdomain.OrderRef{},
 		&reconciliationdomain.Job{},

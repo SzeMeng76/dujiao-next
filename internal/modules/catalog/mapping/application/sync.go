@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/logger"
 	settingsintegration "github.com/dujiao-next/internal/modules/settings/schema/integration"
+	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/dujiao-next/internal/upstream"
 
@@ -642,6 +644,9 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 		return nil
 	}
 
+	// 登记本轮发现、尚未映射的上游商品（新品待处理队列）。
+	s.recordNewUpstreamProducts(connectionID, upstreamProducts)
+
 	// 对每个映射执行同步
 	now := time.Now()
 	isFullSync := updatedAfter == nil
@@ -1081,4 +1086,91 @@ func (s *Service) ListMaintenanceChanges(runID uint, page, pageSize int) ([]mapp
 		page = 1
 	}
 	return s.maintenance.ListChanges(runID, page, pageSize)
+}
+
+// recordNewUpstreamProducts 把本轮拉取到、尚未映射的上游商品登记进新品待处理队列。
+// 已存在（含已忽略）的记录保持原状；是否仍待处理由查询时与映射表比对决定。
+func (s *Service) recordNewUpstreamProducts(connectionID uint, products map[uint]upstream.UpstreamProduct) {
+	if s == nil || s.newProducts == nil || connectionID == 0 || len(products) == 0 {
+		return
+	}
+	mappedIDs, err := s.mappings.ListUpstreamIDsByConnection(connectionID)
+	if err != nil {
+		logger.Warnw("upstream_new_products_mapped_lookup_failed", "connection_id", connectionID, "error", err)
+		return
+	}
+	mapped := make(map[uint]struct{}, len(mappedIDs))
+	for _, id := range mappedIDs {
+		mapped[id] = struct{}{}
+	}
+
+	now := time.Now()
+	items := make([]mappingdomain.UpstreamNewProduct, 0)
+	for _, product := range products {
+		if !product.IsActive {
+			continue
+		}
+		if _, ok := mapped[product.ID]; ok {
+			continue
+		}
+		items = append(items, mappingdomain.UpstreamNewProduct{
+			ConnectionID:      connectionID,
+			UpstreamProductID: product.ID,
+			Title:             newProductTitle(product.Title),
+			CategoryID:        product.CategoryID,
+			PriceAmount:       product.PriceAmount,
+			Currency:          product.Currency,
+			Status:            mappingdomain.UpstreamNewProductPending,
+			FirstSeenAt:       now,
+		})
+	}
+	if len(items) == 0 {
+		return
+	}
+	if err := s.newProducts.UpsertPending(items); err != nil {
+		logger.Warnw("upstream_new_products_upsert_failed", "connection_id", connectionID, "error", err)
+	}
+}
+
+// newProductTitle 取标题快照：优先常见语言，再退回任意非空值。
+func newProductTitle(title jsonmap.JSON) string {
+	if title == nil {
+		return ""
+	}
+	for _, lang := range []string{"zh-CN", "zh-TW", "en-US"} {
+		if value, ok := title[lang].(string); ok && strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+	for _, value := range title {
+		if text, ok := value.(string); ok && strings.TrimSpace(text) != "" {
+			return text
+		}
+	}
+	return ""
+}
+
+// ListNewUpstreamProducts 查询上游新品待处理列表。
+func (s *Service) ListNewUpstreamProducts(filter mappingcontract.NewProductFilter) ([]mappingdomain.UpstreamNewProduct, int64, error) {
+	if s == nil || s.newProducts == nil {
+		return nil, 0, nil
+	}
+	if filter.Page < 1 {
+		filter.Page = 1
+	}
+	return s.newProducts.ListPending(filter)
+}
+
+// IgnoreNewUpstreamProducts 忽略指定的上游新品，后续扫描不再提示。
+func (s *Service) IgnoreNewUpstreamProducts(connectionID uint, upstreamProductIDs []uint) error {
+	if s == nil || s.newProducts == nil {
+		return nil
+	}
+	if connectionID == 0 {
+		return fmt.Errorf("connection id is required")
+	}
+	if len(upstreamProductIDs) == 0 {
+		return nil
+	}
+	return s.newProducts.Ignore(connectionID, upstreamProductIDs)
 }

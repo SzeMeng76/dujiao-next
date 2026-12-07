@@ -81,6 +81,7 @@ func (c *Container) initRepositories() error {
 	c.ProductMappingRepo = mappinggormstore.NewMappingStore(db)
 	c.SKUMappingRepo = mappinggormstore.NewSKUMappingStore(db)
 	c.MaintenanceRepo = mappinggormstore.NewMaintenanceStore(db)
+	c.NewProductRepo = mappinggormstore.NewNewProductStore(db)
 	c.ProcurementOrderRepo = procurementgormstore.New(db)
 	c.DownstreamOrderRefRepo = downstreamcallbackgormstore.New(db)
 	c.ReconciliationJobRepo = reconciliationgormstore.NewJobStore(db)

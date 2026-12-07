@@ -333,3 +333,57 @@ func TestMaintenanceStoreDeleteRunsBefore(t *testing.T) {
 		t.Fatalf("expected fresh run kept, total=%d err=%v", total, err)
 	}
 }
+
+func TestNewProductStoreUpsertListIgnore(t *testing.T) {
+	_, _, db := setupMappingStoreTest(t)
+	if err := db.AutoMigrate(&mappingdomain.UpstreamNewProduct{}); err != nil {
+		t.Fatalf("migrate new product model failed: %v", err)
+	}
+	store := NewNewProductStore(db)
+	now := time.Now()
+
+	if err := store.UpsertPending([]mappingdomain.UpstreamNewProduct{
+		{ConnectionID: 3, UpstreamProductID: 101, Title: "商品A", Status: mappingdomain.UpstreamNewProductPending, FirstSeenAt: now},
+		{ConnectionID: 3, UpstreamProductID: 102, Title: "商品B", Status: mappingdomain.UpstreamNewProductPending, FirstSeenAt: now},
+	}); err != nil {
+		t.Fatalf("upsert failed: %v", err)
+	}
+	// 重复扫描同一商品不能产生第二条记录，也不能覆盖首次快照。
+	if err := store.UpsertPending([]mappingdomain.UpstreamNewProduct{
+		{ConnectionID: 3, UpstreamProductID: 101, Title: "商品A-改名", Status: mappingdomain.UpstreamNewProductPending, FirstSeenAt: now},
+	}); err != nil {
+		t.Fatalf("duplicate upsert failed: %v", err)
+	}
+
+	items, total, err := store.ListPending(mappingcontract.NewProductFilter{ConnectionID: 3, Page: 1, PageSize: 20})
+	if err != nil {
+		t.Fatalf("list pending failed: %v", err)
+	}
+	if total != 2 || len(items) != 2 {
+		t.Fatalf("expected 2 pending products, got %d (total %d)", len(items), total)
+	}
+	if items[0].Title == "商品A-改名" || items[1].Title == "商品A-改名" {
+		t.Fatal("duplicate upsert must not overwrite the original snapshot")
+	}
+
+	// 已映射的商品不再出现在待处理列表里。
+	if err := db.Create(&mappingdomain.Mapping{ConnectionID: 3, LocalProductID: 9001, UpstreamProductID: 101}).Error; err != nil {
+		t.Fatalf("create mapping failed: %v", err)
+	}
+	if _, total, err = store.ListPending(mappingcontract.NewProductFilter{ConnectionID: 3}); err != nil || total != 1 {
+		t.Fatalf("expected mapped product excluded, total=%d err=%v", total, err)
+	}
+
+	// 忽略后不再提示。
+	if err := store.Ignore(3, []uint{102}); err != nil {
+		t.Fatalf("ignore failed: %v", err)
+	}
+	if _, total, err = store.ListPending(mappingcontract.NewProductFilter{ConnectionID: 3}); err != nil || total != 0 {
+		t.Fatalf("expected ignored product excluded, total=%d err=%v", total, err)
+	}
+
+	// 其它连接的数据不受影响。
+	if _, total, err = store.ListPending(mappingcontract.NewProductFilter{ConnectionID: 4}); err != nil || total != 0 {
+		t.Fatalf("expected no products for other connection, total=%d err=%v", total, err)
+	}
+}

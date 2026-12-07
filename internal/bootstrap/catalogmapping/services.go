@@ -49,6 +49,7 @@ type Dependencies struct {
 	Connections *siteconnectionapp.Service
 	Media       mappingcontract.MediaRecorder
 	Maintenance mappingcontract.MaintenanceRepository
+	NewProducts mappingcontract.UpstreamNewProductRepository
 }
 
 // New 创建可直接注入调用方的 Catalog Mapping 应用服务。
@@ -63,6 +64,7 @@ func New(dependencies Dependencies) (*mappingapp.Service, error) {
 		Media:        dependencies.Media,
 		Transactions: newUnitOfWork(dependencies.Products, dependencies.SKUs, dependencies.Mappings, dependencies.SKUMappings),
 		Maintenance:  dependencies.Maintenance,
+		NewProducts:  dependencies.NewProducts,
 	})
 	if err != nil {
 		return nil, err

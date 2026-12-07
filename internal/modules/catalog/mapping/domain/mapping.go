@@ -130,3 +130,27 @@ type MaintenanceChange struct {
 }
 
 func (MaintenanceChange) TableName() string { return "upstream_maintenance_changes" }
+
+// 上游新品待处理状态。
+const (
+	UpstreamNewProductPending = "pending"
+	UpstreamNewProductIgnored = "ignored"
+)
+
+// UpstreamNewProduct 是上游新增、本地尚未映射的商品。
+// 只保存展示用的快照；导入时仍按 upstream_product_id 走正常的单品/批量导入流程。
+type UpstreamNewProduct struct {
+	ID                uint      `gorm:"primaryKey" json:"id"`
+	ConnectionID      uint      `gorm:"not null;uniqueIndex:idx_upstream_new_product" json:"connection_id"`
+	UpstreamProductID uint      `gorm:"not null;uniqueIndex:idx_upstream_new_product" json:"upstream_product_id"`
+	Title             string    `gorm:"type:varchar(255);not null;default:''" json:"title"`
+	CategoryID        uint      `gorm:"not null;default:0" json:"category_id"`
+	PriceAmount       string    `gorm:"type:varchar(32);not null;default:''" json:"price_amount"`
+	Currency          string    `gorm:"type:varchar(20);not null;default:''" json:"currency"`
+	Status            string    `gorm:"type:varchar(20);not null;default:'pending';index" json:"status"`
+	FirstSeenAt       time.Time `gorm:"not null;index" json:"first_seen_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+	CreatedAt         time.Time `json:"created_at"`
+}
+
+func (UpstreamNewProduct) TableName() string { return "upstream_new_products" }

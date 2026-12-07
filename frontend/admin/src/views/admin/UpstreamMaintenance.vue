@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
-import type { AdminSiteConnection } from '@/api/types'
+import type { AdminCategory, AdminSiteConnection } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Dialog, DialogScrollContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 import ListPagination from '@/components/ListPagination.vue'
 import { useListRefresh, type ListFetchOptions } from '@/composables/useListRefresh'
-import { notifyError } from '@/utils/notify'
-import { formatDate } from '@/utils/format'
+import { confirmAction } from '@/utils/confirm'
+import { notifyError, notifySuccess } from '@/utils/notify'
+import { formatDate, getLocalizedText } from '@/utils/format'
 
 interface MaintenanceRun {
   id: number
@@ -43,7 +46,20 @@ interface MaintenanceChange {
   created_at: string
 }
 
+interface UpstreamNewProduct {
+  id: number
+  connection_id: number
+  upstream_product_id: number
+  title: string
+  category_id: number
+  price_amount: string
+  currency: string
+  status: string
+  first_seen_at: string
+}
+
 const { t } = useI18n()
+const activeTab = ref<'logs' | 'new'>('logs')
 const loading = ref(true)
 const { refreshing, refreshList } = useListRefresh()
 const runs = ref<MaintenanceRun[]>([])
@@ -57,7 +73,36 @@ const changes = ref<MaintenanceChange[]>([])
 const loadingChanges = ref(false)
 const changePagination = reactive({ page: 1, page_size: 100, total: 0, total_page: 1 })
 
+// 新品待处理
+const newProducts = ref<UpstreamNewProduct[]>([])
+const loadingNewProducts = ref(false)
+const newPagination = reactive({ page: 1, page_size: 20, total: 0, total_page: 1 })
+const categories = ref<AdminCategory[]>([])
+const importDialogOpen = ref(false)
+const importTarget = ref<UpstreamNewProduct | null>(null)
+const importCategoryId = ref('__none__')
+const importAutoCreate = ref(false)
+const importing = ref(false)
+
 const pageSizeOptions = [10, 20, 50, 100]
+
+const categoryOptions = computed(() => {
+  const byParent = new Map<number, AdminCategory[]>()
+  for (const category of categories.value) {
+    const key = category.parent_id || 0
+    if (!byParent.has(key)) byParent.set(key, [])
+    byParent.get(key)!.push(category)
+  }
+  const result: { id: number; label: string; depth: number }[] = []
+  const walk = (parentID: number, depth: number) => {
+    for (const category of byParent.get(parentID) || []) {
+      result.push({ id: category.id, label: getLocalizedText(category.name), depth })
+      walk(category.id, depth + 1)
+    }
+  }
+  walk(0, 0)
+  return result
+})
 
 const fetchConnections = async () => {
   try {
@@ -65,6 +110,15 @@ const fetchConnections = async () => {
     connections.value = res.data.data || []
   } catch {
     connections.value = []
+  }
+}
+
+const fetchCategories = async () => {
+  try {
+    const res = await adminAPI.getCategories()
+    categories.value = res.data.data || []
+  } catch {
+    categories.value = []
   }
 }
 
@@ -89,6 +143,29 @@ const fetchRuns = async (page = 1, options: ListFetchOptions = {}) => {
     pagination.total_page = 1
   } finally {
     loading.value = false
+  }
+}
+
+const fetchNewProducts = async (page = 1) => {
+  loadingNewProducts.value = true
+  try {
+    const params: Record<string, unknown> = { page, page_size: newPagination.page_size }
+    if (filters.connection_id && filters.connection_id !== '__all__') params.connection_id = filters.connection_id
+
+    const res = await adminAPI.getUpstreamNewProducts(params)
+    const data = res.data.data || {}
+    newProducts.value = data.items || []
+    newPagination.page = data.page || page
+    newPagination.page_size = data.page_size || newPagination.page_size
+    newPagination.total = data.total || 0
+    newPagination.total_page = Math.max(1, Math.ceil(newPagination.total / newPagination.page_size))
+  } catch (err: any) {
+    notifyError(err?.response?.data?.message || err?.message)
+    newProducts.value = []
+    newPagination.total = 0
+    newPagination.total_page = 1
+  } finally {
+    loadingNewProducts.value = false
   }
 }
 
@@ -119,17 +196,86 @@ const openDetail = async (run: MaintenanceRun) => {
   await fetchChanges(run, 1)
 }
 
-const handleFilterChange = () => fetchRuns(1)
+const handleFilterChange = () => {
+  if (activeTab.value === 'new') {
+    fetchNewProducts(1)
+    return
+  }
+  fetchRuns(1)
+}
 const changePage = (page: number) => fetchRuns(page)
 const changePageSize = (size: number) => {
   if (size === pagination.page_size) return
   pagination.page_size = size
   fetchRuns(1)
 }
+const changeNewPage = (page: number) => fetchNewProducts(page)
+const changeNewPageSize = (size: number) => {
+  if (size === newPagination.page_size) return
+  newPagination.page_size = size
+  fetchNewProducts(1)
+}
 const changeDetailPage = (page: number) => {
   if (detailRun.value) fetchChanges(detailRun.value, page)
 }
-const refresh = () => refreshList(() => fetchRuns(1, { preserveRows: true }))
+const refresh = () => {
+  if (activeTab.value === 'new') {
+    refreshList(() => fetchNewProducts(1))
+    return
+  }
+  refreshList(() => fetchRuns(1, { preserveRows: true }))
+}
+
+const openImport = (product: UpstreamNewProduct) => {
+  importTarget.value = product
+  importCategoryId.value = '__none__'
+  importAutoCreate.value = false
+  importDialogOpen.value = true
+}
+
+const handleImportNew = async () => {
+  const target = importTarget.value
+  if (!target) return
+  if (!importAutoCreate.value && importCategoryId.value === '__none__') {
+    notifyError(t('upstreamMaintenance.newProducts.selectCategoryFirst'))
+    return
+  }
+  importing.value = true
+  try {
+    await adminAPI.batchImportUpstreamProducts({
+      connection_id: target.connection_id,
+      upstream_product_ids: [target.upstream_product_id],
+      category_id: importCategoryId.value !== '__none__' ? Number(importCategoryId.value) : undefined,
+      auto_create_category: importAutoCreate.value,
+    })
+    notifySuccess(t('upstreamMaintenance.newProducts.importSuccess'))
+    importDialogOpen.value = false
+    await Promise.all([fetchNewProducts(newPagination.page), fetchRuns(1, { preserveRows: true })])
+  } catch (err: any) {
+    notifyError(err?.response?.data?.message || err?.message)
+  } finally {
+    importing.value = false
+  }
+}
+
+const handleIgnore = async (product: UpstreamNewProduct) => {
+  const confirmed = await confirmAction({
+    description: t('upstreamMaintenance.newProducts.ignoreConfirm', { title: product.title || `#${product.upstream_product_id}` }),
+    confirmText: t('upstreamMaintenance.newProducts.ignore'),
+    variant: 'destructive',
+  })
+  if (!confirmed) return
+  try {
+    await adminAPI.ignoreUpstreamNewProducts({
+      connection_id: product.connection_id,
+      upstream_product_ids: [product.upstream_product_id],
+    })
+    notifySuccess(t('upstreamMaintenance.newProducts.ignoreSuccess'))
+    await fetchNewProducts(newPagination.page)
+  } catch (err: any) {
+    notifyError(err?.response?.data?.message || err?.message)
+  }
+}
 
 const connectionName = (id: number) => connections.value.find((c) => c.id === id)?.name || `#${id}`
 
@@ -141,8 +287,13 @@ const statusClass = (status: string) => {
 
 const kindLabel = (kind: string) => t(`upstreamMaintenance.kinds.${kind}`, kind)
 
+watch(activeTab, (tab) => {
+  if (tab === 'new' && newProducts.value.length === 0) fetchNewProducts(1)
+})
+
 onMounted(() => {
   fetchConnections()
+  fetchCategories()
   fetchRuns(1)
 })
 </script>
@@ -152,6 +303,19 @@ onMounted(() => {
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <h1 class="text-2xl font-semibold">{{ t('upstreamMaintenance.title') }}</h1>
       <Button variant="outline" :disabled="refreshing" @click="refresh">{{ t('upstreamMaintenance.refresh') }}</Button>
+    </div>
+
+    <div class="flex items-center gap-1 rounded-lg border border-border p-0.5 w-fit">
+      <button
+        class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+        :class="activeTab === 'logs' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+        @click="activeTab = 'logs'"
+      >{{ t('upstreamMaintenance.tabs.logs') }}</button>
+      <button
+        class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+        :class="activeTab === 'new' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+        @click="activeTab = 'new'"
+      >{{ t('upstreamMaintenance.tabs.newProducts') }}</button>
     </div>
 
     <div class="rounded-xl border border-border bg-card p-4 shadow-sm">
@@ -165,7 +329,7 @@ onMounted(() => {
             <SelectItem v-for="conn in connections" :key="conn.id" :value="String(conn.id)">{{ conn.name }}</SelectItem>
           </SelectContent>
         </Select>
-        <Select v-model="filters.status" @update:modelValue="handleFilterChange">
+        <Select v-if="activeTab === 'logs'" v-model="filters.status" @update:modelValue="handleFilterChange">
           <SelectTrigger class="h-9 w-full sm:w-[180px]">
             <SelectValue :placeholder="t('upstreamMaintenance.filters.statusPlaceholder')" />
           </SelectTrigger>
@@ -179,7 +343,8 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="rounded-xl border border-border bg-card shadow-sm">
+    <!-- ===== 维护日志 ===== -->
+    <div v-if="activeTab === 'logs'" class="rounded-xl border border-border bg-card shadow-sm">
       <Table>
         <TableHeader>
           <TableRow>
@@ -238,6 +403,60 @@ onMounted(() => {
       />
     </div>
 
+    <!-- ===== 新品待处理 ===== -->
+    <div v-else class="rounded-xl border border-border bg-card shadow-sm">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{{ t('upstreamMaintenance.newProducts.columns.product') }}</TableHead>
+            <TableHead>{{ t('upstreamMaintenance.newProducts.columns.upstreamId') }}</TableHead>
+            <TableHead>{{ t('upstreamMaintenance.newProducts.columns.category') }}</TableHead>
+            <TableHead>{{ t('upstreamMaintenance.newProducts.columns.price') }}</TableHead>
+            <TableHead>{{ t('upstreamMaintenance.newProducts.columns.firstSeen') }}</TableHead>
+            <TableHead class="text-right">{{ t('upstreamMaintenance.columns.actions') }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-if="loadingNewProducts">
+            <TableCell :colspan="6" class="p-0">
+              <TableSkeleton :columns="6" :rows="5" />
+            </TableCell>
+          </TableRow>
+          <TableRow v-else-if="newProducts.length === 0">
+            <TableCell :colspan="6" class="py-10 text-center text-sm text-muted-foreground">{{ t('upstreamMaintenance.newProducts.empty') }}</TableCell>
+          </TableRow>
+          <TableRow v-for="product in newProducts" v-else :key="product.id">
+            <TableCell class="text-sm">
+              <span class="break-words">{{ product.title || '-' }}</span>
+            </TableCell>
+            <TableCell class="font-mono text-xs text-muted-foreground">#{{ product.upstream_product_id }}</TableCell>
+            <TableCell class="text-xs text-muted-foreground">
+              <span v-if="product.category_id" class="font-mono">#{{ product.category_id }}</span>
+              <span v-else>{{ t('upstreamMaintenance.newProducts.uncategorized') }}</span>
+            </TableCell>
+            <TableCell class="text-sm font-mono">{{ product.price_amount }}<span v-if="product.currency" class="ml-1 text-xs text-muted-foreground">{{ product.currency }}</span></TableCell>
+            <TableCell class="text-sm text-muted-foreground">{{ formatDate(product.first_seen_at) }}</TableCell>
+            <TableCell class="text-right">
+              <div class="flex items-center justify-end gap-2">
+                <Button size="sm" class="h-7 text-xs" @click="openImport(product)">{{ t('upstreamMaintenance.newProducts.import') }}</Button>
+                <Button size="sm" variant="outline" class="h-7 text-xs" @click="handleIgnore(product)">{{ t('upstreamMaintenance.newProducts.ignore') }}</Button>
+              </div>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+      <ListPagination
+        :page="newPagination.page"
+        :total-page="newPagination.total_page"
+        :total="newPagination.total"
+        :page-size="newPagination.page_size"
+        :page-size-options="pageSizeOptions"
+        @change-page="changeNewPage"
+        @change-page-size="changeNewPageSize"
+      />
+    </div>
+
+    <!-- 变更明细 -->
     <Dialog v-model:open="detailOpen">
       <DialogScrollContent class="w-[calc(100vw-1rem)] max-w-5xl max-h-[85vh] p-4 sm:p-6">
         <DialogHeader>
@@ -297,6 +516,41 @@ onMounted(() => {
             @change-page="changeDetailPage"
             @change-page-size="(size: number) => { changePagination.page_size = size; if (detailRun) fetchChanges(detailRun, 1) }"
           />
+        </div>
+      </DialogScrollContent>
+    </Dialog>
+
+    <!-- 新品导入 -->
+    <Dialog v-model:open="importDialogOpen">
+      <DialogScrollContent class="w-[calc(100vw-1rem)] max-w-lg p-4 sm:p-6">
+        <DialogHeader>
+          <DialogTitle>{{ t('upstreamMaintenance.newProducts.importTitle') }}</DialogTitle>
+        </DialogHeader>
+        <div class="space-y-4">
+          <div class="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm">
+            <span class="text-muted-foreground">#{{ importTarget?.upstream_product_id }}</span>
+            <span class="ml-2">{{ importTarget?.title || '-' }}</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <Switch id="new-product-auto-create" v-model="importAutoCreate" />
+            <Label for="new-product-auto-create" class="text-xs font-medium text-muted-foreground cursor-pointer">{{ t('upstreamMaintenance.newProducts.autoCreate') }}</Label>
+          </div>
+          <div v-if="!importAutoCreate">
+            <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('upstreamMaintenance.newProducts.localCategory') }}</label>
+            <Select v-model="importCategoryId">
+              <SelectTrigger class="h-9 w-full"><SelectValue :placeholder="t('upstreamMaintenance.newProducts.selectCategory')" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">{{ t('productMappings.import.noCategory') }}</SelectItem>
+                <SelectItem v-for="item in categoryOptions" :key="item.id" :value="String(item.id)" :class="item.depth > 0 ? 'pl-6' : ''">
+                  {{ item.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <Button variant="outline" @click="importDialogOpen = false">{{ t('admin.common.cancel') }}</Button>
+            <Button :disabled="importing" @click="handleImportNew">{{ importing ? t('productMappings.import.importing') : t('upstreamMaintenance.newProducts.import') }}</Button>
+          </div>
         </div>
       </DialogScrollContent>
     </Dialog>
