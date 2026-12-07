@@ -207,14 +207,14 @@ func (r *MaintenanceStore) UpdateRun(run *mappingdomain.MaintenanceRun) error {
 	return r.db.Model(&mappingdomain.MaintenanceRun{}).
 		Where("id = ?", run.ID).
 		Updates(map[string]interface{}{
-			"status":         run.Status,
-			"mode":           run.Mode,
-			"planned_count":  run.PlannedCount,
-			"checked_count":  run.CheckedCount,
-			"changed_count":  run.ChangedCount,
-			"failed_count":   run.FailedCount,
-			"error_message":  run.ErrorMessage,
-			"finished_at":    run.FinishedAt,
+			"status":        run.Status,
+			"mode":          run.Mode,
+			"planned_count": run.PlannedCount,
+			"checked_count": run.CheckedCount,
+			"changed_count": run.ChangedCount,
+			"failed_count":  run.FailedCount,
+			"error_message": run.ErrorMessage,
+			"finished_at":   run.FinishedAt,
 		}).Error
 }
 

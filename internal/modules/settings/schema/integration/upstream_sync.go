@@ -123,9 +123,9 @@ func DecodeUpstreamSyncConfig(raw jsonmap.JSON, fallback UpstreamSyncConfig) Ups
 func EncodeUpstreamSyncConfig(config UpstreamSyncConfig) jsonmap.JSON {
 	normalized := NormalizeUpstreamSyncConfig(config)
 	return jsonmap.JSON{
-		constants.SettingFieldUpstreamSyncIntervalMin: normalized.IntervalMinutes,
-		constants.SettingFieldUpstreamPreOrderCheck:   normalized.PreOrderStockCheckEnabled,
-		constants.SettingFieldUpstreamSyncPageSize:    normalized.SyncPageSize,
+		constants.SettingFieldUpstreamSyncIntervalMin:     normalized.IntervalMinutes,
+		constants.SettingFieldUpstreamPreOrderCheck:       normalized.PreOrderStockCheckEnabled,
+		constants.SettingFieldUpstreamSyncPageSize:        normalized.SyncPageSize,
 		constants.SettingFieldUpstreamSyncMaxPages:        normalized.SyncMaxPages,
 		constants.SettingFieldUpstreamSyncConcurrency:     normalized.SyncConnConcurrency,
 		constants.SettingFieldUpstreamLowBalanceThreshold: normalized.LowBalanceThreshold,

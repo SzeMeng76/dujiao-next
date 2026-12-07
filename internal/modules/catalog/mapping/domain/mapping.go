@@ -94,19 +94,19 @@ const (
 
 // MaintenanceRun 是一次上游维护（同步）批次。
 type MaintenanceRun struct {
-	ID            uint       `gorm:"primaryKey" json:"id"`
-	ConnectionID  uint       `gorm:"not null;index" json:"connection_id"`
-	Trigger       string     `gorm:"type:varchar(20);not null" json:"trigger"`
-	Mode          string     `gorm:"type:varchar(20);not null" json:"mode"`
-	Status        string     `gorm:"type:varchar(20);not null;index" json:"status"`
-	PlannedCount  int        `gorm:"not null;default:0" json:"planned_count"`
-	CheckedCount  int        `gorm:"not null;default:0" json:"checked_count"`
-	ChangedCount  int        `gorm:"not null;default:0" json:"changed_count"`
-	FailedCount   int        `gorm:"not null;default:0" json:"failed_count"`
-	ErrorMessage  string     `gorm:"type:text" json:"error_message"`
-	StartedAt     time.Time  `gorm:"not null;index" json:"started_at"`
-	FinishedAt    *time.Time `json:"finished_at,omitempty"`
-	CreatedAt     time.Time  `json:"created_at"`
+	ID           uint       `gorm:"primaryKey" json:"id"`
+	ConnectionID uint       `gorm:"not null;index" json:"connection_id"`
+	Trigger      string     `gorm:"type:varchar(20);not null" json:"trigger"`
+	Mode         string     `gorm:"type:varchar(20);not null" json:"mode"`
+	Status       string     `gorm:"type:varchar(20);not null;index" json:"status"`
+	PlannedCount int        `gorm:"not null;default:0" json:"planned_count"`
+	CheckedCount int        `gorm:"not null;default:0" json:"checked_count"`
+	ChangedCount int        `gorm:"not null;default:0" json:"changed_count"`
+	FailedCount  int        `gorm:"not null;default:0" json:"failed_count"`
+	ErrorMessage string     `gorm:"type:text" json:"error_message"`
+	StartedAt    time.Time  `gorm:"not null;index" json:"started_at"`
+	FinishedAt   *time.Time `json:"finished_at,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
 }
 
 // TableName 避免与其它模块的同名概念撞表。
