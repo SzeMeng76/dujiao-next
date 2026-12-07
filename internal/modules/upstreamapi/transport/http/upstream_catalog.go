@@ -3,6 +3,7 @@ package upstreamhttp
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
@@ -113,6 +114,13 @@ func (h *Handler) ListProducts(c *gin.Context) {
 	// 是否包含下架商品：下游同步任务用此参数识别上游下架/删除状态
 	includeInactive := c.Query("include_inactive") == "true"
 
+	// 关键词搜索：下游导入弹窗用来定位单个商品，避免商品多时必须翻完全部页。
+	// 与后台商品列表的搜索语义一致（标题/描述/slug/SKU 编码/商品 ID）。
+	search := strings.TrimSpace(c.Query("search"))
+	if len([]rune(search)) > 100 {
+		search = string([]rune(search)[:100])
+	}
+
 	// 解析增量同步时间
 	var updatedAfter *time.Time
 	if updatedAfterStr := c.Query("updated_after"); updatedAfterStr != "" {
@@ -121,7 +129,7 @@ func (h *Handler) ListProducts(c *gin.Context) {
 		}
 	}
 
-	products, total, err := h.Products.ListForUpstreamSync(updatedAfter, includeInactive, page, pageSize, categoryID)
+	products, total, err := h.Products.ListForUpstreamSync(updatedAfter, includeInactive, page, pageSize, categoryID, search)
 	if err != nil {
 		logger.Errorw("upstream_list_products_failed", "error", err)
 		errorResponse(c, http.StatusInternalServerError, "internal_error", "failed to list products")
@@ -164,6 +172,9 @@ func (h *Handler) ListProducts(c *gin.Context) {
 		"page":              page,
 		"page_size":         pageSize,
 		"includes_inactive": includeInactive, // 回声告诉下游本次响应是否包含下架商品
+		// 回声告诉下游本端已按 search 过滤；旧版本不返回此字段，
+		// 下游据此回退到全量拉取后本地筛选。
+		"product_search_filter": true,
 	}
 	if categoryID != 0 {
 		payload["category_id"] = categoryID

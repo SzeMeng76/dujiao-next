@@ -92,7 +92,13 @@ const loadingUpstream = ref(false)
 const loadingMoreUpstream = ref(false)
 const upstreamPage = ref(1)
 const upstreamTotal = ref(0)
-const upstreamPageSize = 50
+// 每页取上游允许的最大值（200），商品多时把翻页次数和上游限流风险压到四分之一。
+const upstreamPageSize = 200
+// 关键词搜索：商品多时不必翻完全部页，直接定位目标商品。
+const upstreamSearch = ref('')
+const searchActive = computed(() => upstreamSearch.value.trim() !== '')
+// 上游是否支持服务端搜索；false 表示由后端全量扫描后本地筛选（旧版上游）。
+const upstreamSearchSupported = ref(true)
 const selectedProductIds = ref<Set<number>>(new Set())
 const importExpandedIds = ref<Set<number>>(new Set())
 const importing = ref(false)
@@ -434,6 +440,8 @@ const openImportModal = () => {
   importExpandedIds.value = new Set()
   categoryProductCounts.value = null
   categoryCountsFailed.value = false
+  upstreamSearch.value = ''
+  upstreamSearchSupported.value = true
   showImportModal.value = true
 }
 
@@ -441,37 +449,78 @@ const closeImportModal = () => { showImportModal.value = false }
 
 const hasMoreUpstream = computed(() => upstreamProducts.value.length < upstreamTotal.value)
 
-const parseUpstreamResult = (res: any): { items: UpstreamProduct[]; total: number; mappedIds?: number[] } => {
+const parseUpstreamResult = (res: any): { items: UpstreamProduct[]; total: number; mappedIds?: number[]; searchSupported?: boolean } => {
   const data = res.data.data
   if (Array.isArray(data)) return { items: data, total: data.length }
-  return { items: data?.items || [], total: data?.total || 0, mappedIds: data?.mapped_ids }
+  return {
+    items: data?.items || [],
+    total: data?.total || 0,
+    mappedIds: data?.mapped_ids,
+    searchSupported: data?.search_supported,
+  }
 }
+
+// 搜索快速切换时丢弃过期响应，避免旧关键词的结果覆盖新关键词。
+let upstreamRequestSeq = 0
 
 const fetchUpstreamProducts = async (connectionId: string) => {
   if (!connectionId) { upstreamProducts.value = []; upstreamTotal.value = 0; mappedUpstreamIds.value = new Set(); return }
+  const seq = ++upstreamRequestSeq
   loadingUpstream.value = true
   upstreamPage.value = 1
+  const search = upstreamSearch.value.trim()
   try {
-    const res = await adminAPI.getUpstreamProducts({ connection_id: connectionId, page: 1, page_size: upstreamPageSize })
-    const { items, total, mappedIds } = parseUpstreamResult(res)
+    const res = await adminAPI.getUpstreamProducts({ connection_id: connectionId, page: 1, page_size: upstreamPageSize, search: search || undefined })
+    if (seq !== upstreamRequestSeq) return
+    const { items, total, mappedIds, searchSupported } = parseUpstreamResult(res)
     upstreamProducts.value = items
     upstreamTotal.value = total
+    upstreamSearchSupported.value = searchSupported !== false
     if (mappedIds) mappedUpstreamIds.value = new Set(mappedIds)
-  } catch { upstreamProducts.value = []; upstreamTotal.value = 0; mappedUpstreamIds.value = new Set() } finally { loadingUpstream.value = false }
+  } catch (err: any) {
+    if (seq !== upstreamRequestSeq) return
+    upstreamProducts.value = []
+    upstreamTotal.value = 0
+    mappedUpstreamIds.value = new Set()
+    notifyError(t('productMappings.import.upstreamLoadFailed', { message: err?.response?.data?.message || err?.message || '' }))
+  } finally {
+    if (seq === upstreamRequestSeq) loadingUpstream.value = false
+  }
 }
 
 const loadMoreUpstreamProducts = async () => {
   if (!importConnectionId.value || loadingMoreUpstream.value || !hasMoreUpstream.value) return
+  const seq = upstreamRequestSeq
   loadingMoreUpstream.value = true
   try {
     const nextPage = upstreamPage.value + 1
-    const res = await adminAPI.getUpstreamProducts({ connection_id: importConnectionId.value, page: nextPage, page_size: upstreamPageSize })
+    const res = await adminAPI.getUpstreamProducts({
+      connection_id: importConnectionId.value,
+      page: nextPage,
+      page_size: upstreamPageSize,
+      search: upstreamSearch.value.trim() || undefined,
+    })
+    if (seq !== upstreamRequestSeq) return
     const { items, total } = parseUpstreamResult(res)
-    upstreamProducts.value.push(...items)
+    // 翻页期间上游可能新增/下架商品导致同一商品跨页出现，按 ID 去重避免列表重复。
+    const seen = new Set(upstreamProducts.value.map((p) => p.id))
+    upstreamProducts.value.push(...items.filter((p) => !seen.has(p.id)))
     upstreamTotal.value = total
     upstreamPage.value = nextPage
-  } catch { /* ignore */ } finally { loadingMoreUpstream.value = false }
+  } catch (err: any) {
+    if (seq !== upstreamRequestSeq) return
+    // 以前这里静默失败，表现为"点了加载更多但拉不出来"，必须把原因告诉管理员。
+    notifyError(t('productMappings.import.loadMoreFailed', { message: err?.response?.data?.message || err?.message || '' }))
+  } finally {
+    if (seq === upstreamRequestSeq) loadingMoreUpstream.value = false
+  }
 }
+
+const debouncedUpstreamSearch = useDebounceFn(() => {
+  if (importConnectionId.value) fetchUpstreamProducts(importConnectionId.value)
+}, 300)
+
+watch(upstreamSearch, () => { debouncedUpstreamSearch() })
 
 const fetchUpstreamCategories = async (connectionId: string) => {
   if (!connectionId) { upstreamCategories.value = []; upstreamCategoriesSupported.value = false; return }
@@ -1017,6 +1066,22 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
                 </SelectContent>
               </Select>
             </div>
+            <div class="min-w-[200px] flex-1">
+              <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('productMappings.import.searchLabel') }}</label>
+              <div class="relative">
+                <div class="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                  <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                </div>
+                <Input
+                  v-model="upstreamSearch"
+                  :placeholder="t('productMappings.import.searchPlaceholder')"
+                  :disabled="!importConnectionId"
+                  class="pl-9 h-9"
+                />
+              </div>
+            </div>
             <!-- View mode tabs (only show when categories are supported) -->
             <div v-if="importConnectionId && upstreamCategoriesSupported" class="flex items-center gap-1 rounded-lg border border-border p-0.5">
               <button
@@ -1058,8 +1123,13 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
             </div>
           </div>
 
+          <!-- Search hint: old upstreams have no server-side search, backend scans everything -->
+          <div v-if="searchActive && !upstreamSearchSupported" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-700">
+            {{ t('productMappings.import.searchUnsupportedHint') }}
+          </div>
+
           <!-- ===== Category View Mode ===== -->
-          <div v-if="importViewMode === 'category' && upstreamCategoriesSupported" class="rounded-lg border border-border overflow-hidden">
+          <div v-if="importViewMode === 'category' && upstreamCategoriesSupported && !searchActive" class="rounded-lg border border-border overflow-hidden">
             <div v-if="!importConnectionId" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.selectConnectionFirst') }}</div>
             <div v-else-if="loadingUpstream || loadingUpstreamCategories" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.upstreamProductLoading') }}</div>
             <div v-else-if="categoryDisplayList.length === 0" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.noUpstreamProducts') }}</div>
@@ -1140,11 +1210,11 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
             </div>
           </div>
 
-          <!-- ===== Flat List View Mode ===== -->
-          <div v-if="importViewMode === 'flat' || !upstreamCategoriesSupported" class="rounded-lg border border-border overflow-hidden">
+          <!-- ===== Flat List View Mode（有搜索关键词时始终走这里，搜索结果按平铺展示） ===== -->
+          <div v-if="searchActive || importViewMode === 'flat' || !upstreamCategoriesSupported" class="rounded-lg border border-border overflow-hidden">
             <div v-if="!importConnectionId" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.selectConnectionFirst') }}</div>
             <div v-else-if="loadingUpstream" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.upstreamProductLoading') }}</div>
-            <div v-else-if="upstreamProducts.length === 0" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.noUpstreamProducts') }}</div>
+            <div v-else-if="upstreamProducts.length === 0" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t(searchActive ? 'productMappings.import.searchNoResults' : 'productMappings.import.noUpstreamProducts') }}</div>
             <div v-else>
               <div class="flex items-center gap-3 border-b border-border bg-muted/40 px-4 py-2.5">
                 <Checkbox :model-value="allSelected ? true : (selectedProductIds.size > 0 ? 'indeterminate' : false)" @update:model-value="toggleSelectAll" />

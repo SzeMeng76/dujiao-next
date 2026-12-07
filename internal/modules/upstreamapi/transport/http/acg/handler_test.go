@@ -186,7 +186,7 @@ type fakeProducts struct {
 
 func (s *fakeProducts) GetAdminByID(string) (*productdomain.Product, error) { return s.product, nil }
 
-func (s *fakeProducts) ListForUpstreamSync(_ *time.Time, _ bool, _ int, _ int, categoryID uint) ([]productdomain.Product, int64, error) {
+func (s *fakeProducts) ListForUpstreamSync(_ *time.Time, _ bool, _ int, _ int, categoryID uint, _ string) ([]productdomain.Product, int64, error) {
 	s.listCalls++
 	s.lastCategoryID = categoryID
 	// 与真实查询一致：传了分类就只返回该分类的商品。

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -660,7 +661,10 @@ func (s *Service) recordUpstreamMedia(ctx context.Context, localPath string) {
 }
 
 // ListUpstreamProducts 通过连接代理拉取上游商品列表（分页）
-func (s *Service) ListUpstreamProducts(connectionID uint, page, pageSize int) (*upstream.ProductListResult, error) {
+// search 非空时按关键词过滤。新版上游支持服务端 search；旧版上游会忽略该参数
+// （响应里不回 product_search_filter），此时全量拉取后本地筛选再分页，
+// 保证管理端导入弹窗在商品很多时也能直接定位到目标商品。
+func (s *Service) ListUpstreamProducts(connectionID uint, page, pageSize int, search string) (*upstream.ProductListResult, error) {
 	conn, err := s.connections.GetByID(connectionID)
 	if err != nil {
 		return nil, err
@@ -677,10 +681,81 @@ func (s *Service) ListUpstreamProducts(connectionID uint, page, pageSize int) (*
 	ctx, cancel := context.WithTimeout(context.Background(), upstreamCatalogTimeout)
 	defer cancel()
 
-	return adapter.ListProducts(ctx, upstream.ListProductsOpts{
+	search = strings.TrimSpace(search)
+	result, err := adapter.ListProducts(ctx, upstream.ListProductsOpts{
 		Page:     page,
 		PageSize: pageSize,
+		Search:   search,
 	})
+	if err != nil || search == "" || result == nil || result.SearchSupported {
+		return result, err
+	}
+
+	// 上游不识别 search：全量拉取后本地过滤。
+	all, scanErr := listAllUpstreamProducts(ctx, adapter)
+	if scanErr != nil {
+		return nil, scanErr
+	}
+	return pageUpstreamProductSearch(all, page, pageSize, search), nil
+}
+
+// pageUpstreamProductSearch 对全量商品做关键词过滤后按页返回。
+func pageUpstreamProductSearch(all []upstream.UpstreamProduct, page, pageSize int, keyword string) *upstream.ProductListResult {
+	if pageSize <= 0 {
+		pageSize = upstreamProductPageSize
+	}
+	if page < 1 {
+		page = 1
+	}
+	needle := strings.ToLower(strings.TrimSpace(keyword))
+	matched := make([]upstream.UpstreamProduct, 0)
+	for i := range all {
+		if matchUpstreamProductSearch(&all[i], needle) {
+			matched = append(matched, all[i])
+		}
+	}
+	start := (page - 1) * pageSize
+	if start > len(matched) {
+		start = len(matched)
+	}
+	end := start + pageSize
+	if end > len(matched) {
+		end = len(matched)
+	}
+	return &upstream.ProductListResult{
+		Total:    len(matched),
+		Items:    matched[start:end],
+		Page:     page,
+		PageSize: pageSize,
+	}
+}
+
+// matchUpstreamProductSearch 本地关键词匹配，语义对齐商品列表搜索：
+// 标题/描述（任意语言）、slug、SKU 编码、商品 ID。needle 需为小写。
+func matchUpstreamProductSearch(p *upstream.UpstreamProduct, needle string) bool {
+	if needle == "" {
+		return true
+	}
+	if strconv.FormatUint(uint64(p.ID), 10) == needle {
+		return true
+	}
+	if strings.Contains(strings.ToLower(p.Slug), needle) {
+		return true
+	}
+	for _, field := range []jsonmap.JSON{p.Title, p.Description} {
+		for _, value := range field {
+			if text, ok := value.(string); ok && strings.Contains(strings.ToLower(text), needle) {
+				return true
+			}
+		}
+	}
+	for _, sku := range p.SKUs {
+		if strings.Contains(strings.ToLower(sku.SKUCode), needle) ||
+			strings.Contains(strings.ToLower(sku.UpstreamCode), needle) {
+			return true
+		}
+	}
+	return false
 }
 
 // ListUpstreamCategories 通过连接代理拉取上游分类列表

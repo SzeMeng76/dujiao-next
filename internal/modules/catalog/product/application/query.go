@@ -212,13 +212,15 @@ func (s *Service) ListPublicForTenant(tenant reseller.TenantContext, resellerRep
 
 // ListForUpstreamSync 上游同步专用：可选包含已下架商品，便于下游识别下架状态
 // includeInactive=true 时返回所有未软删商品（含 is_active=false）
-func (s *Service) ListForUpstreamSync(updatedAfter *time.Time, includeInactive bool, page, pageSize int, categoryID uint) ([]productdomain.Product, int64, error) {
+// search 非空时按标题/描述/slug/SKU 编码/商品 ID 过滤（下游导入弹窗用）。
+func (s *Service) ListForUpstreamSync(updatedAfter *time.Time, includeInactive bool, page, pageSize int, categoryID uint, search string) ([]productdomain.Product, int64, error) {
 	filter := productcontract.ListFilter{
 		Page:         page,
 		PageSize:     pageSize,
 		OnlyActive:   !includeInactive,
 		WithCategory: true,
 		UpdatedAfter: updatedAfter,
+		Search:       strings.TrimSpace(search),
 	}
 	if categoryID != 0 {
 		filter.CategoryIDs = []uint{categoryID}

@@ -43,6 +43,10 @@ type ListProductsOpts struct {
 	CategoryID      uint
 	UpdatedAfter    *time.Time
 	IncludeInactive bool // 是否包含已下架商品（用于下游识别上游下架/删除）
+	// Search 关键词过滤（标题 / 描述 / slug / SKU 编码 / 商品 ID）。
+	// 旧版上游不识别该参数，响应里不会回声 product_search_filter，
+	// 调用方需回退到全量拉取后本地过滤。
+	Search string
 }
 
 // ProductListResult 商品列表结果
@@ -58,6 +62,10 @@ type ProductListResult struct {
 	// IncludesInactive 上游是否真的返回了下架商品（响应回声字段）
 	// 旧上游不识别 include_inactive 参数，此字段为 false，下游不可据此推断"missing=已删除"
 	IncludesInactive bool `json:"includes_inactive"`
+	// SearchSupported 上游是否真的按 search 过滤了（响应回声字段）。
+	// 旧上游不识别该参数时为 false，调用方需自行全量拉取后本地过滤，
+	// 否则会拿到未过滤的整页数据。
+	SearchSupported bool `json:"product_search_filter"`
 }
 
 // UpstreamProduct 上游商品信息

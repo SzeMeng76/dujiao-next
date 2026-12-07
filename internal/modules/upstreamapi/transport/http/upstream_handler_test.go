@@ -32,11 +32,13 @@ type catalogFilterProducts struct {
 	ProductService
 	categoryID uint
 	pageSize   int
+	search     string
 }
 
-func (s *catalogFilterProducts) ListForUpstreamSync(_ *time.Time, _ bool, _ int, pageSize int, categoryID uint) ([]productdomain.Product, int64, error) {
+func (s *catalogFilterProducts) ListForUpstreamSync(_ *time.Time, _ bool, _ int, pageSize int, categoryID uint, search string) ([]productdomain.Product, int64, error) {
 	s.categoryID = categoryID
 	s.pageSize = pageSize
+	s.search = search
 	return nil, 0, nil
 }
 
@@ -49,11 +51,13 @@ func TestListProductsCategoryFilter(t *testing.T) {
 		query      string
 		status     int
 		categoryID uint
+		search     string
 	}{
-		{"?page_size=200&category_id=9", http.StatusOK, 9},
-		{"?page_size=200", http.StatusOK, 0},
-		{"?category_id=0", http.StatusBadRequest, 0},
-		{"?category_id=abc", http.StatusBadRequest, 0},
+		{"?page_size=200&category_id=9", http.StatusOK, 9, ""},
+		{"?page_size=200", http.StatusOK, 0, ""},
+		{"?page_size=200&search=%20steam%20", http.StatusOK, 0, "steam"},
+		{"?category_id=0", http.StatusBadRequest, 0, ""},
+		{"?category_id=abc", http.StatusBadRequest, 0, ""},
 	} {
 		t.Run(test.query, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
@@ -63,8 +67,8 @@ func TestListProductsCategoryFilter(t *testing.T) {
 			if recorder.Code != test.status {
 				t.Fatalf("status = %d, want %d", recorder.Code, test.status)
 			}
-			if recorder.Code == http.StatusOK && (products.categoryID != test.categoryID || products.pageSize != 200) {
-				t.Fatalf("category = %d, page size = %d", products.categoryID, products.pageSize)
+			if recorder.Code == http.StatusOK && (products.categoryID != test.categoryID || products.pageSize != 200 || products.search != test.search) {
+				t.Fatalf("category = %d, page size = %d, search = %q", products.categoryID, products.pageSize, products.search)
 			}
 		})
 	}

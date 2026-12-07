@@ -105,7 +105,7 @@ func (h *Handler) allProducts(categoryID uint) ([]productdomain.Product, error) 
 	const pageSize = 200
 	collected := make([]productdomain.Product, 0, pageSize)
 	for page := 1; ; page++ {
-		items, total, err := h.base.Products.ListForUpstreamSync(nil, true, page, pageSize, categoryID)
+		items, total, err := h.base.Products.ListForUpstreamSync(nil, true, page, pageSize, categoryID, "")
 		if err != nil {
 			return nil, err
 		}

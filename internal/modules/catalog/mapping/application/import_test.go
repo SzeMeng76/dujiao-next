@@ -8,6 +8,7 @@ import (
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
+	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/dujiao-next/internal/upstream"
 
@@ -75,6 +76,45 @@ func (a *pagedProductsAdapter) ListProducts(_ context.Context, opts upstream.Lis
 		return &upstream.ProductListResult{Total: 1 << 30, Items: items, CategoryID: opts.CategoryID, Page: page, PageSize: pageSize}, nil
 	}
 	return &upstream.ProductListResult{Total: a.total, Items: items, CategoryID: opts.CategoryID, Page: page, PageSize: pageSize}, nil
+}
+
+// 上游不支持服务端 search 时，后端全量拉取后本地过滤再分页。
+func TestPageUpstreamProductSearchFiltersAndPaginates(t *testing.T) {
+	all := []upstream.UpstreamProduct{
+		{ID: 1, Slug: "steam-card", Title: jsonmap.JSON{"zh-CN": "蒸汽卡"}},
+		{ID: 2, Slug: "spotify", Title: jsonmap.JSON{"zh-CN": "音乐会员"}},
+		{
+			ID:    3,
+			Slug:  "gift",
+			Title: jsonmap.JSON{"en-US": "Steam Gift Card"},
+			SKUs:  []upstream.UpstreamSKU{{SKUCode: "STEAM-100", UpstreamCode: "steam/100"}},
+		},
+	}
+
+	first := pageUpstreamProductSearch(all, 1, 1, "  STEAM ")
+	if first.Total != 2 || len(first.Items) != 1 || first.Items[0].ID != 1 {
+		t.Fatalf("unexpected first page: %+v", first)
+	}
+	if first.SearchSupported {
+		t.Fatal("local fallback must not claim upstream search support")
+	}
+
+	second := pageUpstreamProductSearch(all, 2, 1, "steam")
+	if second.Total != 2 || len(second.Items) != 1 || second.Items[0].ID != 3 {
+		t.Fatalf("unexpected second page: %+v", second)
+	}
+
+	// 数字关键词按商品 ID 精确匹配。
+	byID := pageUpstreamProductSearch(all, 1, 20, "2")
+	if byID.Total != 1 || byID.Items[0].ID != 2 {
+		t.Fatalf("unexpected id match: %+v", byID)
+	}
+
+	// 超出范围返回空页但保留总数，前端可据此停止翻页。
+	empty := pageUpstreamProductSearch(all, 9, 1, "steam")
+	if empty.Total != 2 || len(empty.Items) != 0 {
+		t.Fatalf("unexpected out-of-range page: %+v", empty)
+	}
 }
 
 func TestListAllUpstreamProductsWalksEveryPage(t *testing.T) {

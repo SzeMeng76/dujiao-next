@@ -252,3 +252,47 @@ func TestCategoryFilterCapabilityAndListProductsQuery(t *testing.T) {
 		t.Fatalf("did not expect category_id when CategoryID is 0, got %q", seenQueries[1])
 	}
 }
+
+// 新版上游：search 作为 query 参数发出，响应回声 product_search_filter=true。
+// 旧版上游：没有回声字段，SearchSupported 保持 false，调用方据此回退本地过滤。
+func TestListProductsSearchParamAndCapability(t *testing.T) {
+	disableRequestPacing(t)
+
+	var seenSearch []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		search := r.URL.Query().Get("search")
+		seenSearch = append(seenSearch, search)
+		if search == "steam" {
+			_, _ = w.Write([]byte(`{"ok":true,"items":[{"id":1}],"total":1,"page":1,"page_size":50,"product_search_filter":true}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"items":[],"total":0,"page":1,"page_size":50}`))
+	}))
+	defer server.Close()
+
+	adapter := NewDujiaoNextAdapter(&siteconnectiondomain.Connection{BaseURL: server.URL}, t.TempDir())
+
+	// 前后空白应被裁掉，中文关键词按 URL 编码发出。
+	result, err := adapter.ListProducts(context.Background(), ListProductsOpts{Page: 1, PageSize: 50, Search: "  steam  "})
+	if err != nil {
+		t.Fatalf("ListProducts with search failed: %v", err)
+	}
+	if !result.SearchSupported || len(result.Items) != 1 {
+		t.Fatalf("expected search echo and 1 item, got %+v", result)
+	}
+	if seenSearch[0] != "steam" {
+		t.Fatalf("expected trimmed search=steam, got %q", seenSearch[0])
+	}
+
+	old, err := adapter.ListProducts(context.Background(), ListProductsOpts{Page: 1, PageSize: 50, Search: "蒸汽"})
+	if err != nil {
+		t.Fatalf("ListProducts against old upstream failed: %v", err)
+	}
+	if old.SearchSupported {
+		t.Fatal("old upstream must not report product_search_filter")
+	}
+	if seenSearch[1] != "蒸汽" {
+		t.Fatalf("expected encoded CJK search to round-trip, got %q", seenSearch[1])
+	}
+}

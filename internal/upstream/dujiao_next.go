@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -198,6 +199,9 @@ func (a *DujiaoNextAdapter) ListProducts(ctx context.Context, opts ListProductsO
 	}
 	if opts.IncludeInactive {
 		path += "&include_inactive=true"
+	}
+	if search := strings.TrimSpace(opts.Search); search != "" {
+		path += "&search=" + url.QueryEscape(search)
 	}
 	var result ProductListResult
 	if err := a.doRequest(ctx, http.MethodGet, path, nil, &result); err != nil {

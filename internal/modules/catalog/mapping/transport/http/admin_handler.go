@@ -3,6 +3,7 @@ package mappinghttp
 import (
 	"context"
 	"errors"
+	"strings"
 
 	mappingapp "github.com/dujiao-next/internal/modules/catalog/mapping/application"
 	mappingcontract "github.com/dujiao-next/internal/modules/catalog/mapping/contract"
@@ -26,7 +27,7 @@ type ProductMappingService interface {
 	SyncProduct(mappingID uint) error
 	SetActive(id uint, active bool) error
 	Delete(id uint) error
-	ListUpstreamProducts(connectionID uint, page, pageSize int) (*upstream.ProductListResult, error)
+	ListUpstreamProducts(connectionID uint, page, pageSize int, search string) (*upstream.ProductListResult, error)
 	GetMappedUpstreamIDs(connectionID uint) ([]uint, error)
 	ListUpstreamCategories(connectionID uint) ([]upstream.UpstreamCategory, bool, error)
 	ListUpstreamCategoryCounts(ctx context.Context, connectionID uint) (map[uint]int, int, error)
@@ -382,7 +383,10 @@ func (h *AdminHandler) ListUpstreamProducts(c *gin.Context) {
 
 	page, pageSize := ginutil.ParsePaginationWithKeys(c, "page", "page_size", 50)
 
-	result, err := h.service.ListUpstreamProducts(connectionID, page, pageSize)
+	// 关键词搜索：商品多时管理端不必翻完全部页，直接按关键词定位目标商品。
+	search := strings.TrimSpace(c.Query("search"))
+
+	result, err := h.service.ListUpstreamProducts(connectionID, page, pageSize, search)
 	if err != nil {
 		if errors.Is(err, siteconnectioncontract.ErrNotFound) {
 			ginutil.RespondError(c, response.CodeNotFound, "error.connection_not_found", nil)
@@ -398,10 +402,23 @@ func (h *AdminHandler) ListUpstreamProducts(c *gin.Context) {
 		mappedIDs, _ = h.service.GetMappedUpstreamIDs(connectionID)
 	}
 
+	pageNo, size := result.Page, result.PageSize
+	if pageNo <= 0 {
+		pageNo = page
+	}
+	if size <= 0 {
+		size = pageSize
+	}
+
 	response.Success(c, gin.H{
-		"items":      result.Items,
-		"total":      result.Total,
-		"mapped_ids": mappedIDs,
+		"items":     result.Items,
+		"total":     result.Total,
+		"page":      pageNo,
+		"page_size": size,
+		// 上游是否支持服务端搜索。false 且带关键词时由后端全量扫描后本地筛选，
+		// 前端据此提示"上游版本较旧，已扫描全量商品"，避免误解为搜索无效。
+		"search_supported": result.SearchSupported,
+		"mapped_ids":       mappedIDs,
 	})
 }
 
