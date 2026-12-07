@@ -701,8 +701,10 @@ func (a *AcgFakaAdapter) ListCategories(ctx context.Context) (*CategoryListResul
 // acg 的 commodity/items 不支持分页，一次返回整站目录；第 2 页起返回空，
 // 让调用方的翻页循环在第一页后正常收尾。
 func (a *AcgFakaAdapter) ListProducts(ctx context.Context, opts ListProductsOpts) (*ProductListResult, error) {
+	// acg 的 items 一次返回整站目录，第 2 页起恒为空。SearchSupported 仍返回 true：
+	// 搜索在本地完成，不能让下游把"第 2 页空"误判成上游不支持搜索而回退成整站扫描。
 	if opts.Page > 1 {
-		return &ProductListResult{Items: []UpstreamProduct{}, Page: opts.Page}, nil
+		return &ProductListResult{Items: []UpstreamProduct{}, Page: opts.Page, SearchSupported: true}, nil
 	}
 	entry, err := a.refreshCatalog(ctx)
 	if err != nil {
@@ -716,12 +718,24 @@ func (a *AcgFakaAdapter) ListProducts(ctx context.Context, opts ListProductsOpts
 		}
 		items = append(items, product)
 	}
+	// 关键词过滤在已拉取的目录上做：acg 没有服务端搜索参数，但目录本来就在内存里，
+	// 不需要下游再翻页扫描一遍。
+	if search := strings.TrimSpace(opts.Search); search != "" {
+		filtered := make([]UpstreamProduct, 0, len(items))
+		for i := range items {
+			if MatchProductSearch(&items[i], search) {
+				filtered = append(filtered, items[i])
+			}
+		}
+		items = filtered
+	}
 	return &ProductListResult{
 		Total:            len(items),
 		Items:            items,
 		Page:             1,
 		PageSize:         len(items),
 		IncludesInactive: true,
+		SearchSupported:  true,
 	}, nil
 }
 

@@ -212,6 +212,49 @@ func TestAcgFakaListProducts(t *testing.T) {
 	}
 }
 
+// 关键词搜索在已拉取的目录上本地过滤：acg 没有服务端搜索参数，
+// 但 SearchSupported 仍要返回 true，否则下游会回退成整站扫描。
+func TestAcgFakaListProductsSearch(t *testing.T) {
+	adapter := newAcgTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(acgTestCatalog))
+	})
+
+	byName, err := adapter.ListProducts(context.Background(), ListProductsOpts{Page: 1, PageSize: 200, Search: " 商品七 "})
+	if err != nil {
+		t.Fatalf("list products with search: %v", err)
+	}
+	if !byName.SearchSupported {
+		t.Fatal("acg local search must report SearchSupported")
+	}
+	if byName.Total != 1 || len(byName.Items) != 1 || byName.Items[0].ID != 7 {
+		t.Fatalf("expected only product 7, got total=%d items=%+v", byName.Total, byName.Items)
+	}
+
+	byID, err := adapter.ListProducts(context.Background(), ListProductsOpts{Page: 1, PageSize: 200, Search: "8"})
+	if err != nil {
+		t.Fatalf("list products by id: %v", err)
+	}
+	if byID.Total != 1 || byID.Items[0].ID != 8 {
+		t.Fatalf("expected product 8, got total=%d items=%+v", byID.Total, byID.Items)
+	}
+
+	empty, err := adapter.ListProducts(context.Background(), ListProductsOpts{Page: 1, PageSize: 200, Search: "不存在的商品"})
+	if err != nil {
+		t.Fatalf("list products with no match: %v", err)
+	}
+	if empty.Total != 0 || len(empty.Items) != 0 {
+		t.Fatalf("expected no matches, got %+v", empty)
+	}
+
+	page2, err := adapter.ListProducts(context.Background(), ListProductsOpts{Page: 2, PageSize: 200, Search: "商品七"})
+	if err != nil {
+		t.Fatalf("list page 2: %v", err)
+	}
+	if !page2.SearchSupported || len(page2.Items) != 0 {
+		t.Fatalf("page 2 must stay empty but advertise search support: %+v", page2)
+	}
+}
+
 // 配置了「种类」的商品暂时不收录：下单必须按种类传 race，
 // 不带 race 会按未选种类处理，等于悄悄买错档位。
 // acgSpecCatalog 一个带「种类 + 规格」的商品：2 种类 × 2 颜色 = 4 个组合。

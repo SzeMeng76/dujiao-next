@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -730,32 +729,9 @@ func pageUpstreamProductSearch(all []upstream.UpstreamProduct, page, pageSize in
 	}
 }
 
-// matchUpstreamProductSearch 本地关键词匹配，语义对齐商品列表搜索：
-// 标题/描述（任意语言）、slug、SKU 编码、商品 ID。needle 需为小写。
+// matchUpstreamProductSearch 本地关键词匹配，语义见 upstream.MatchProductSearch。
 func matchUpstreamProductSearch(p *upstream.UpstreamProduct, needle string) bool {
-	if needle == "" {
-		return true
-	}
-	if strconv.FormatUint(uint64(p.ID), 10) == needle {
-		return true
-	}
-	if strings.Contains(strings.ToLower(p.Slug), needle) {
-		return true
-	}
-	for _, field := range []jsonmap.JSON{p.Title, p.Description} {
-		for _, value := range field {
-			if text, ok := value.(string); ok && strings.Contains(strings.ToLower(text), needle) {
-				return true
-			}
-		}
-	}
-	for _, sku := range p.SKUs {
-		if strings.Contains(strings.ToLower(sku.SKUCode), needle) ||
-			strings.Contains(strings.ToLower(sku.UpstreamCode), needle) {
-			return true
-		}
-	}
-	return false
+	return upstream.MatchProductSearch(p, needle)
 }
 
 // ListUpstreamCategories 通过连接代理拉取上游分类列表
