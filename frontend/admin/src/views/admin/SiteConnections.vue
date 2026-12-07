@@ -416,19 +416,18 @@ onMounted(() => {
             <TableHead class="min-w-[80px] px-6 py-3">{{ t('siteConnections.columns.protocol') }}</TableHead>
             <TableHead class="min-w-[80px] px-6 py-3">{{ t('siteConnections.columns.markup') }}</TableHead>
             <TableHead class="min-w-[90px] px-6 py-3">{{ t('siteConnections.columns.status') }}</TableHead>
-            <TableHead class="min-w-[120px] px-6 py-3">{{ t('siteConnections.columns.balance') }}</TableHead>
             <TableHead class="min-w-[80px] px-6 py-3">{{ t('siteConnections.columns.lastPing') }}</TableHead>
             <TableHead class="min-w-[200px] px-6 py-3 text-right">{{ t('siteConnections.columns.actions') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody class="divide-y divide-border">
           <TableRow v-if="loading">
-            <TableCell :colspan="9" class="p-0">
-              <TableSkeleton :columns="9" :rows="5" />
+            <TableCell :colspan="8" class="p-0">
+              <TableSkeleton :columns="8" :rows="5" />
             </TableCell>
           </TableRow>
           <TableRow v-else-if="connections.length === 0">
-            <TableCell colspan="9" class="px-6 py-8 text-center text-muted-foreground">{{ t('siteConnections.empty') }}</TableCell>
+            <TableCell colspan="8" class="px-6 py-8 text-center text-muted-foreground">{{ t('siteConnections.empty') }}</TableCell>
           </TableRow>
           <TableRow v-for="conn in connections" :key="conn.id" class="hover:bg-muted/30">
             <TableCell class="px-6 py-4">
@@ -450,12 +449,6 @@ onMounted(() => {
               >
                 {{ statusLabel(conn.status) }}
               </span>
-            </TableCell>
-            <TableCell class="min-w-[120px] px-6 py-4 text-xs">
-              <span v-if="conn.last_balance" class="font-mono font-medium text-foreground" :title="conn.last_balance_at ? formatTime(conn.last_balance_at) : ''">
-                {{ conn.last_balance }}<span v-if="conn.last_balance_currency" class="ml-1 font-normal text-muted-foreground">{{ conn.last_balance_currency }}</span>
-              </span>
-              <span v-else class="text-muted-foreground" :title="t('siteConnections.balanceHint')">-</span>
             </TableCell>
             <TableCell class="min-w-[80px] px-6 py-4 text-xs text-muted-foreground">{{ formatTime(conn.last_ping_at) }}</TableCell>
             <TableCell class="min-w-[160px] px-6 py-4 text-right">
