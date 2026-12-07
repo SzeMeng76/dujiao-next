@@ -1,6 +1,8 @@
 package contract
 
 import (
+	"time"
+
 	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
@@ -101,4 +103,23 @@ type ImportRepositories struct {
 // UnitOfWork 是映射导入的事务边界。
 type UnitOfWork interface {
 	WithinTransaction(fn func(ImportRepositories) error) error
+}
+
+// MaintenanceRunFilter 是上游维护日志的批次筛选条件。
+type MaintenanceRunFilter struct {
+	ConnectionID uint
+	Status       string
+	Page         int
+	PageSize     int
+}
+
+// MaintenanceRepository 是上游维护日志（批次 + 变更明细）的持久化端口。
+type MaintenanceRepository interface {
+	CreateRun(run *mappingdomain.MaintenanceRun) error
+	UpdateRun(run *mappingdomain.MaintenanceRun) error
+	CreateChanges(changes []mappingdomain.MaintenanceChange) error
+	ListRuns(filter MaintenanceRunFilter) ([]mappingdomain.MaintenanceRun, int64, error)
+	ListChanges(runID uint, page, pageSize int) ([]mappingdomain.MaintenanceChange, int64, error)
+	// DeleteRunsBefore 清理旧批次及其明细，返回删除的批次数。
+	DeleteRunsBefore(before time.Time) (int64, error)
 }

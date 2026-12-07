@@ -28,6 +28,8 @@ type ProductMappingService interface {
 	SetActive(id uint, active bool) error
 	Delete(id uint) error
 	ListUpstreamProducts(connectionID uint, page, pageSize int, search string) (*upstream.ProductListResult, error)
+	ListMaintenanceRuns(filter mappingcontract.MaintenanceRunFilter) ([]mappingdomain.MaintenanceRun, int64, error)
+	ListMaintenanceChanges(runID uint, page, pageSize int) ([]mappingdomain.MaintenanceChange, int64, error)
 	GetMappedUpstreamIDs(connectionID uint) ([]uint, error)
 	ListUpstreamCategories(connectionID uint) ([]upstream.UpstreamCategory, bool, error)
 	ListUpstreamCategoryCounts(ctx context.Context, connectionID uint) (map[uint]int, int, error)
@@ -510,4 +512,56 @@ func (h *AdminHandler) BatchImportByCategory(c *gin.Context) {
 	}
 
 	response.Success(c, result)
+}
+
+// ListMaintenanceRuns 上游维护批次列表（自动维护日志）。
+func (h *AdminHandler) ListMaintenanceRuns(c *gin.Context) {
+	page, pageSize := ginutil.ParsePaginationWithKeys(c, "page", "page_size", 20)
+	connectionID, _ := ginutil.ParseQueryUint(c.Query("connection_id"), false)
+	status := strings.TrimSpace(c.Query("status"))
+	if status != "" && status != "running" && status != "success" && status != "failed" {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", errors.New("invalid status"))
+		return
+	}
+
+	runs, total, err := h.service.ListMaintenanceRuns(mappingcontract.MaintenanceRunFilter{
+		ConnectionID: connectionID,
+		Status:       status,
+		Page:         page,
+		PageSize:     pageSize,
+	})
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.upstream_products_fetch_failed", err)
+		return
+	}
+
+	response.Success(c, gin.H{
+		"items":     runs,
+		"total":     total,
+		"page":      page,
+		"page_size": pageSize,
+	})
+}
+
+// ListMaintenanceChanges 某个维护批次的变更明细。
+func (h *AdminHandler) ListMaintenanceChanges(c *gin.Context) {
+	runID, err := ginutil.ParseQueryUint(c.Param("id"), true)
+	if err != nil || runID == 0 {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
+		return
+	}
+	page, pageSize := ginutil.ParsePaginationWithKeys(c, "page", "page_size", 100)
+
+	changes, total, err := h.service.ListMaintenanceChanges(runID, page, pageSize)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.upstream_products_fetch_failed", err)
+		return
+	}
+
+	response.Success(c, gin.H{
+		"items":     changes,
+		"total":     total,
+		"page":      page,
+		"page_size": pageSize,
+	})
 }

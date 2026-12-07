@@ -322,6 +322,12 @@ const routes = [
         meta: { permission: 'GET:/admin/product-mappings' },
       },
       {
+        path: 'upstream-maintenance',
+        name: 'upstream-maintenance',
+        component: () => import('@/views/admin/UpstreamMaintenance.vue'),
+        meta: { permission: 'GET:/admin/upstream-maintenance/runs' },
+      },
+      {
         path: 'procurement-orders',
         name: 'procurement-orders',
         component: () => import('@/views/admin/ProcurementOrders.vue'),

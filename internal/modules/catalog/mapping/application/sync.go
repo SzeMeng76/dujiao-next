@@ -57,12 +57,12 @@ func (s *Service) SyncProduct(mappingID uint) error {
 		// 上游软删除 → 标记本地为 deleted，自动停用映射
 		if errors.Is(err, upstream.ErrUpstreamProductDeleted) {
 			now := time.Now()
-			return s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusDeleted, now)
+			return s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusDeleted, now, nil)
 		}
 		// 旧版上游下架兜底（新版上游下架返回 200 + is_active=false，走下方分支）
 		if errors.Is(err, upstream.ErrUpstreamProductUnavailable) {
 			now := time.Now()
-			return s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now)
+			return s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now, nil)
 		}
 		return fmt.Errorf("fetch upstream product: %w", err)
 	}
@@ -72,7 +72,7 @@ func (s *Service) SyncProduct(mappingID uint) error {
 	// 上游 200 但 is_active=false → 视为下架。
 	// 放在拉分类树之前：分类接口出问题时，上游下架的商品在本地仍然要能正常停用。
 	if !upProduct.IsActive {
-		return s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now)
+		return s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now, nil)
 	}
 
 	// 记录上游分类并按分类解析加价（分类自身 → 父分类 → 连接默认）。
@@ -300,10 +300,14 @@ func (s *Service) syncUpstreamWholesalePrices(mapping *mappingdomain.Mapping, lo
 //   - 所有本地 SKU 下架
 //   - mapping.UpstreamStatus 写入对应状态
 //   - status==deleted 时同时停用映射（IsActive=false），避免后续白白调上游
-func (s *Service) markUpstreamUnavailable(mapping *mappingdomain.Mapping, status string, now time.Time) error {
+func (s *Service) markUpstreamUnavailable(mapping *mappingdomain.Mapping, status string, now time.Time, rec *maintenanceRecorder) error {
+	rec.check()
+	changesBefore := rec.changeCount()
+
 	// 本地商品下架
 	localProduct, err := s.products.GetByID(strconv.FormatUint(uint64(mapping.LocalProductID), 10))
-	if err == nil && localProduct != nil && localProduct.IsActive {
+	productWasActive := err == nil && localProduct != nil && localProduct.IsActive
+	if productWasActive {
 		localProduct.IsActive = false
 		_ = s.products.Update(localProduct)
 	}
@@ -321,6 +325,22 @@ func (s *Service) markUpstreamUnavailable(mapping *mappingdomain.Mapping, status
 			localSKU.IsActive = false
 			_ = s.skus.Update(localSKU)
 		}
+	}
+
+	// 只在状态真的变化（或本地商品这轮才被停用）时留痕，避免每轮同步都刷一条。
+	if productWasActive || mapping.UpstreamStatus != status {
+		rec.record(mappingdomain.MaintenanceChange{
+			Kind:              mappingdomain.MaintenanceKindDelist,
+			UpstreamProductID: mapping.UpstreamProductID,
+			LocalProductID:    mapping.LocalProductID,
+			Field:             "upstream_status",
+			OldValue:          mapping.UpstreamStatus,
+			NewValue:          status,
+			Message:           "上游下架/删除，本地商品已停用",
+		})
+	}
+	if rec.changeCount() > changesBefore {
+		rec.markChanged()
 	}
 
 	mapping.UpstreamStatus = status
@@ -394,6 +414,8 @@ func (s *Service) SyncAllStock(cfg settingsintegration.UpstreamSyncConfig) error
 		}(connID, connMappings)
 	}
 	wg.Wait()
+	// 维护日志只保留最近 30 天，避免长期运行后明细表无限增长。
+	s.pruneMaintenanceRuns()
 	return errors.Join(errs...)
 }
 
@@ -491,7 +513,7 @@ func (s *Service) computeFullSyncInterval() time.Duration {
 }
 
 // SyncConnectionStock 按连接批量同步：一次 ListProducts 拉取所有商品，内存匹配映射
-func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingdomain.Mapping, pageSize int, maxPages int) error {
+func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingdomain.Mapping, pageSize int, maxPages int) (err error) {
 	conn, err := s.connections.GetByID(connectionID)
 	if err != nil || conn == nil {
 		return fmt.Errorf("get connection %d: %w", connectionID, err)
@@ -531,6 +553,14 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 			updatedAfter = nil
 		}
 	}
+
+	// 维护日志：本轮的批次记录与变更明细，defer 保证任何提前返回都能落库。
+	mode := mappingdomain.MaintenanceModeIncremental
+	if updatedAfter == nil {
+		mode = mappingdomain.MaintenanceModeFull
+	}
+	rec := s.newMaintenanceRecorder(connectionID, mappingdomain.MaintenanceTriggerAuto, mode, len(connMappings))
+	defer func() { rec.finish(err) }()
 
 	// 游标按 UTC 记录并回传：上游库时间戳由 GORM 以 UTC 写入（gormdb NowFunc），
 	// SQLite 按文本比较时间，带上本地时区偏移会让同一时刻的变化永远比游标"更旧"而漏同步。
@@ -632,7 +662,7 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 			// 全量模式 + 上游真实支持 include_inactive + 本次拉取完整：
 			// 下架商品也应在列表中，仍然 missing 即说明上游已软删除。
 			if includesInactive && fetchComplete {
-				_ = s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusDeleted, now)
+				_ = s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusDeleted, now, rec)
 				continue
 			}
 			// 拉取不完整（分页异常 / 翻页超限）或旧上游不支持 include_inactive：
@@ -648,10 +678,10 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 		}
 		// 上游 is_active=false → 标记为 inactive
 		if !upProduct.IsActive {
-			_ = s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now)
+			_ = s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now, rec)
 			continue
 		}
-		s.syncProductFromData(mapping, conn, &upProduct, &now, categoryParents, parentsOK)
+		s.syncProductFromData(mapping, conn, &upProduct, &now, categoryParents, parentsOK, rec)
 	}
 
 	// 记录本次同步时间
@@ -675,7 +705,10 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 // 调用方应保证 upProduct.IsActive == true（下架/删除分支由 caller 处理）
 // applyPrice=false 表示这一轮不能安全改价（例如配置了分类加价但分类树拉取失败）：
 // SKU 的库存、上下架、规格照常同步，只有价格保持原样。
-func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *siteconnectiondomain.Connection, upProduct *upstream.UpstreamProduct, now *time.Time, categoryParents map[uint]uint, applyPrice bool) {
+func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *siteconnectiondomain.Connection, upProduct *upstream.UpstreamProduct, now *time.Time, categoryParents map[uint]uint, applyPrice bool, rec *maintenanceRecorder) {
+	rec.check()
+	changesBefore := rec.changeCount()
+
 	// 记录上游分类并按分类解析加价（分类自身 → 父分类 → 连接默认）
 	mapping.UpstreamCategoryID = upProduct.CategoryID
 	markupPercent := ResolveCategoryMarkup(conn.PriceMarkupPercent, conn.CategoryMarkups, upProduct.CategoryID, categoryParents)
@@ -683,6 +716,7 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 	// ── 1. 同步本地商品字段 ──
 	localProduct, err := s.products.GetByID(strconv.FormatUint(uint64(mapping.LocalProductID), 10))
 	if err != nil || localProduct == nil {
+		rec.fail()
 		return
 	}
 
@@ -694,6 +728,7 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 	// ── 2. 同步 SKU ──
 	skuMappings, err := s.skuMappings.ListByProductMapping(mapping.ID)
 	if err != nil {
+		rec.fail()
 		return
 	}
 
@@ -711,6 +746,20 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 	for i := range skuMappings {
 		upSKU, ok := upstreamSKUMap[skuMappings[i].UpstreamSKUID]
 		if !ok {
+			// 上游 SKU 已删除：只有之前还是启用/有库存时才留痕，避免每轮重复记录。
+			if skuMappings[i].UpstreamIsActive || skuMappings[i].UpstreamStock != 0 {
+				rec.record(mappingdomain.MaintenanceChange{
+					Kind:              mappingdomain.MaintenanceKindStatus,
+					UpstreamProductID: mapping.UpstreamProductID,
+					LocalProductID:    mapping.LocalProductID,
+					UpstreamSKUID:     skuMappings[i].UpstreamSKUID,
+					LocalSKUID:        skuMappings[i].LocalSKUID,
+					Field:             "upstream_is_active",
+					OldValue:          "true",
+					NewValue:          "false",
+					Message:           "上游 SKU 已删除，本地 SKU 已停用",
+				})
+			}
 			skuMappings[i].UpstreamIsActive = false
 			skuMappings[i].UpstreamStock = 0
 			skuMappings[i].StockSyncedAt = now
@@ -731,12 +780,14 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 				"error", priceErr,
 			)
 			// 仅同步库存状态，跳过价格更新
+			rec.recordSKUChange(mapping, upSKU, skuMappings[i].LocalSKUID, skuMappings[i].UpstreamStock, skuMappings[i].UpstreamIsActive)
 			skuMappings[i].UpstreamIsActive = upSKU.IsActive
 			skuMappings[i].StockSyncedAt = now
 			skuMappings[i].UpstreamStock = upSKU.StockQuantity
 			_ = s.skuMappings.Update(&skuMappings[i])
 			continue
 		}
+		rec.recordSKUChange(mapping, upSKU, skuMappings[i].LocalSKUID, skuMappings[i].UpstreamStock, skuMappings[i].UpstreamIsActive)
 		skuMappings[i].UpstreamPrice = money.FromDecimal(upPrice.Round(2))
 		skuMappings[i].UpstreamIsActive = upSKU.IsActive
 		skuMappings[i].StockSyncedAt = now
@@ -745,12 +796,25 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 
 		localSKU, _ := s.skus.GetByID(skuMappings[i].LocalSKUID)
 		if localSKU != nil {
+			oldLocalPrice := localSKU.PriceAmount
 			localSKU.SpecValuesJSON = upSKU.SpecValues
 			localSKU.IsActive = upSKU.IsActive
 			if conn.AutoSyncPrice && applyPrice {
 				newLocalPrice := CalculateLocalPrice(upPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode)
 				localSKU.PriceAmount = money.FromDecimal(newLocalPrice.Round(2))
 				localSKU.CostPriceAmount = money.FromDecimal(convertCurrency(upPrice, conn.ExchangeRate).Round(2))
+			}
+			if !localSKU.PriceAmount.Equal(oldLocalPrice.Decimal) {
+				rec.record(mappingdomain.MaintenanceChange{
+					Kind:              mappingdomain.MaintenanceKindPrice,
+					UpstreamProductID: mapping.UpstreamProductID,
+					LocalProductID:    mapping.LocalProductID,
+					UpstreamSKUID:     upSKU.ID,
+					LocalSKUID:        skuMappings[i].LocalSKUID,
+					Field:             "local_price",
+					OldValue:          oldLocalPrice.Decimal.StringFixed(2),
+					NewValue:          localSKU.PriceAmount.Decimal.StringFixed(2),
+				})
 			}
 			_ = s.skus.Update(localSKU)
 		}
@@ -786,6 +850,16 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 			if err := s.skus.Create(&newLocalSKU); err != nil {
 				continue
 			}
+			rec.record(mappingdomain.MaintenanceChange{
+				Kind:              mappingdomain.MaintenanceKindNewSKU,
+				UpstreamProductID: mapping.UpstreamProductID,
+				LocalProductID:    mapping.LocalProductID,
+				UpstreamSKUID:     upSKU.ID,
+				LocalSKUID:        newLocalSKU.ID,
+				Field:             "sku_code",
+				NewValue:          upSKU.SKUCode,
+				Message:           "上游新增 SKU 已导入",
+			})
 			newSKUMapping := &mappingdomain.SKUMapping{
 				ProductMappingID: mapping.ID,
 				LocalSKUID:       newLocalSKU.ID,
@@ -822,8 +896,189 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 	if upFulfillment != constants.FulfillmentTypeAuto {
 		upFulfillment = constants.FulfillmentTypeManual
 	}
+	previousStatus := mapping.UpstreamStatus
 	mapping.UpstreamFulfillmentType = upFulfillment
 	mapping.UpstreamStatus = mappingdomain.UpstreamStatusActive
 	mapping.LastSyncedAt = now
 	_ = s.mappings.Update(mapping)
+
+	if previousStatus != "" && previousStatus != mappingdomain.UpstreamStatusActive {
+		rec.record(mappingdomain.MaintenanceChange{
+			Kind:              mappingdomain.MaintenanceKindRestore,
+			UpstreamProductID: mapping.UpstreamProductID,
+			LocalProductID:    mapping.LocalProductID,
+			Field:             "upstream_status",
+			OldValue:          previousStatus,
+			NewValue:          mappingdomain.UpstreamStatusActive,
+			Message:           "上游已恢复，本地商品已重新同步",
+		})
+	}
+	if rec.changeCount() > changesBefore {
+		rec.markChanged()
+	}
+}
+
+// maintenanceRetention 维护日志保留时长。明细可能较多，超过这个时间的批次在每轮同步结束时清理。
+const maintenanceRetention = 30 * 24 * time.Hour
+
+// maintenanceRecorder 收集一轮同步（一次上游维护批次）的状态与变更明细。
+//
+// 设计要点：
+//   - 同步循环里只往内存里追加，批次结束一次性落库，避免逐条写库拖慢同步、也避开 SQLite 单写连接；
+//   - 只记录真正发生变化的值（库存/售价/上下架/新增 SKU/下架），未变化的商品不产生明细；
+//   - repo 为 nil（未装配或单元测试）时所有方法都是空操作，不改变原有同步语义。
+type maintenanceRecorder struct {
+	repo    mappingcontract.MaintenanceRepository
+	run     *mappingdomain.MaintenanceRun
+	changes []mappingdomain.MaintenanceChange
+}
+
+// newMaintenanceRecorder 创建并落库批次记录；repo 为 nil 时返回 nil。
+func (s *Service) newMaintenanceRecorder(connectionID uint, trigger, mode string, planned int) *maintenanceRecorder {
+	if s == nil || s.maintenance == nil {
+		return nil
+	}
+	now := time.Now()
+	run := &mappingdomain.MaintenanceRun{
+		ConnectionID: connectionID,
+		Trigger:      trigger,
+		Mode:         mode,
+		Status:       mappingdomain.MaintenanceStatusRunning,
+		PlannedCount: planned,
+		StartedAt:    now,
+	}
+	if err := s.maintenance.CreateRun(run); err != nil {
+		logger.Warnw("maintenance_run_create_failed", "connection_id", connectionID, "error", err)
+		return nil
+	}
+	return &maintenanceRecorder{repo: s.maintenance, run: run}
+}
+
+func (r *maintenanceRecorder) check() {
+	if r != nil && r.run != nil {
+		r.run.CheckedCount++
+	}
+}
+
+func (r *maintenanceRecorder) fail() {
+	if r != nil && r.run != nil {
+		r.run.FailedCount++
+	}
+}
+
+func (r *maintenanceRecorder) markChanged() {
+	if r != nil && r.run != nil {
+		r.run.ChangedCount++
+	}
+}
+
+// record 追加一条明细。caller 负责在成功记录后标记该商品本轮有变化。
+func (r *maintenanceRecorder) record(change mappingdomain.MaintenanceChange) {
+	if r == nil || r.run == nil {
+		return
+	}
+	change.RunID = r.run.ID
+	change.ConnectionID = r.run.ConnectionID
+	change.CreatedAt = time.Now()
+	r.changes = append(r.changes, change)
+}
+
+// recordSKUChange 记录 SKU 级别的库存/上下架变化（只有真正变化才写）。
+func (r *maintenanceRecorder) recordSKUChange(mapping *mappingdomain.Mapping, upSKU upstream.UpstreamSKU, localSKUID uint, oldStock int, oldActive bool) {
+	if r == nil || mapping == nil {
+		return
+	}
+	if oldStock != upSKU.StockQuantity {
+		r.record(mappingdomain.MaintenanceChange{
+			Kind:              mappingdomain.MaintenanceKindStock,
+			UpstreamProductID: mapping.UpstreamProductID,
+			LocalProductID:    mapping.LocalProductID,
+			UpstreamSKUID:     upSKU.ID,
+			LocalSKUID:        localSKUID,
+			Field:             "upstream_stock",
+			OldValue:          strconv.Itoa(oldStock),
+			NewValue:          strconv.Itoa(upSKU.StockQuantity),
+		})
+	}
+	if oldActive != upSKU.IsActive {
+		r.record(mappingdomain.MaintenanceChange{
+			Kind:              mappingdomain.MaintenanceKindStatus,
+			UpstreamProductID: mapping.UpstreamProductID,
+			LocalProductID:    mapping.LocalProductID,
+			UpstreamSKUID:     upSKU.ID,
+			LocalSKUID:        localSKUID,
+			Field:             "upstream_is_active",
+			OldValue:          strconv.FormatBool(oldActive),
+			NewValue:          strconv.FormatBool(upSKU.IsActive),
+		})
+	}
+}
+
+// changeCount 返回当前已收集的明细数，供调用方判断本轮商品是否有变化。
+func (r *maintenanceRecorder) changeCount() int {
+	if r == nil {
+		return 0
+	}
+	return len(r.changes)
+}
+
+// finish 落库批次结果与明细。err 非空时批次标记为失败。
+func (r *maintenanceRecorder) finish(err error) {
+	if r == nil || r.repo == nil || r.run == nil {
+		return
+	}
+	now := time.Now()
+	r.run.FinishedAt = &now
+	if err != nil {
+		r.run.Status = mappingdomain.MaintenanceStatusFailed
+		r.run.ErrorMessage = err.Error()
+	} else {
+		r.run.Status = mappingdomain.MaintenanceStatusSuccess
+	}
+	if len(r.changes) > 0 {
+		if createErr := r.repo.CreateChanges(r.changes); createErr != nil {
+			logger.Warnw("maintenance_changes_create_failed", "run_id", r.run.ID, "error", createErr)
+			r.run.Status = mappingdomain.MaintenanceStatusFailed
+			r.run.ErrorMessage = createErr.Error()
+		}
+	}
+	if updateErr := r.repo.UpdateRun(r.run); updateErr != nil {
+		logger.Warnw("maintenance_run_update_failed", "run_id", r.run.ID, "error", updateErr)
+	}
+}
+
+// pruneMaintenanceRuns 清理过期的维护日志。
+func (s *Service) pruneMaintenanceRuns() {
+	if s == nil || s.maintenance == nil {
+		return
+	}
+	cutoff := time.Now().Add(-maintenanceRetention)
+	if _, err := s.maintenance.DeleteRunsBefore(cutoff); err != nil {
+		logger.Warnw("maintenance_run_prune_failed", "before", cutoff, "error", err)
+	}
+}
+
+// ListMaintenanceRuns 查询上游维护批次（管理端日志页）。
+func (s *Service) ListMaintenanceRuns(filter mappingcontract.MaintenanceRunFilter) ([]mappingdomain.MaintenanceRun, int64, error) {
+	if s == nil || s.maintenance == nil {
+		return nil, 0, nil
+	}
+	if filter.Page < 1 {
+		filter.Page = 1
+	}
+	return s.maintenance.ListRuns(filter)
+}
+
+// ListMaintenanceChanges 查询某个批次的变更明细。
+func (s *Service) ListMaintenanceChanges(runID uint, page, pageSize int) ([]mappingdomain.MaintenanceChange, int64, error) {
+	if s == nil || s.maintenance == nil {
+		return nil, 0, nil
+	}
+	if runID == 0 {
+		return nil, 0, fmt.Errorf("maintenance run id is required")
+	}
+	if page < 1 {
+		page = 1
+	}
+	return s.maintenance.ListChanges(runID, page, pageSize)
 }

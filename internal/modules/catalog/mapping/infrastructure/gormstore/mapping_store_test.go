@@ -208,3 +208,128 @@ func TestMappingStoreDeleteHidesMappingFromEveryReadPath(t *testing.T) {
 		t.Fatalf("ListUpstreamIDsByConnection after delete = ids %v err %v; want empty", ids, err)
 	}
 }
+
+func setupMaintenanceStoreTest(t *testing.T) *MaintenanceStore {
+	t.Helper()
+	dsn := fmt.Sprintf("file:maintenance_store_test_%d?mode=memory&cache=shared", time.Now().UnixNano())
+	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite failed: %v", err)
+	}
+	if err := db.AutoMigrate(
+		&mappingdomain.MaintenanceRun{},
+		&mappingdomain.MaintenanceChange{},
+	); err != nil {
+		t.Fatalf("migrate maintenance models failed: %v", err)
+	}
+	return NewMaintenanceStore(db)
+}
+
+func TestMaintenanceStoreRunLifecycleAndChanges(t *testing.T) {
+	store := setupMaintenanceStoreTest(t)
+	started := time.Now().Add(-time.Minute)
+	run := &mappingdomain.MaintenanceRun{
+		ConnectionID: 7,
+		Trigger:      mappingdomain.MaintenanceTriggerAuto,
+		Mode:         mappingdomain.MaintenanceModeFull,
+		Status:       mappingdomain.MaintenanceStatusRunning,
+		PlannedCount: 3,
+		StartedAt:    started,
+	}
+	if err := store.CreateRun(run); err != nil {
+		t.Fatalf("create run failed: %v", err)
+	}
+	if run.ID == 0 {
+		t.Fatal("expected run id to be assigned")
+	}
+
+	changes := []mappingdomain.MaintenanceChange{
+		{RunID: run.ID, ConnectionID: 7, Kind: mappingdomain.MaintenanceKindStock, Field: "upstream_stock", OldValue: "27", NewValue: "20"},
+		{RunID: run.ID, ConnectionID: 7, Kind: mappingdomain.MaintenanceKindDelist, Field: "upstream_status", OldValue: "active", NewValue: "inactive"},
+	}
+	if err := store.CreateChanges(changes); err != nil {
+		t.Fatalf("create changes failed: %v", err)
+	}
+
+	finished := time.Now()
+	run.Status = mappingdomain.MaintenanceStatusSuccess
+	run.CheckedCount = 3
+	run.ChangedCount = 2
+	run.FailedCount = 0
+	run.FinishedAt = &finished
+	if err := store.UpdateRun(run); err != nil {
+		t.Fatalf("update run failed: %v", err)
+	}
+
+	runs, total, err := store.ListRuns(mappingcontract.MaintenanceRunFilter{ConnectionID: 7, Page: 1, PageSize: 20})
+	if err != nil {
+		t.Fatalf("list runs failed: %v", err)
+	}
+	if total != 1 || len(runs) != 1 {
+		t.Fatalf("expected 1 run, got %d (total %d)", len(runs), total)
+	}
+	if runs[0].ChangedCount != 2 || runs[0].Status != mappingdomain.MaintenanceStatusSuccess || runs[0].FinishedAt == nil {
+		t.Fatalf("unexpected run: %+v", runs[0])
+	}
+
+	_, filteredTotal, err := store.ListRuns(mappingcontract.MaintenanceRunFilter{Status: mappingdomain.MaintenanceStatusFailed})
+	if err != nil {
+		t.Fatalf("list filtered runs failed: %v", err)
+	}
+	if filteredTotal != 0 {
+		t.Fatalf("expected 0 failed runs, got %d", filteredTotal)
+	}
+
+	gotChanges, changeTotal, err := store.ListChanges(run.ID, 1, 100)
+	if err != nil {
+		t.Fatalf("list changes failed: %v", err)
+	}
+	if changeTotal != 2 || len(gotChanges) != 2 {
+		t.Fatalf("expected 2 changes, got %d (total %d)", len(gotChanges), changeTotal)
+	}
+	if gotChanges[0].Kind != mappingdomain.MaintenanceKindStock || gotChanges[1].NewValue != "inactive" {
+		t.Fatalf("unexpected changes: %+v", gotChanges)
+	}
+}
+
+func TestMaintenanceStoreDeleteRunsBefore(t *testing.T) {
+	store := setupMaintenanceStoreTest(t)
+	oldRun := &mappingdomain.MaintenanceRun{
+		ConnectionID: 1,
+		Trigger:      mappingdomain.MaintenanceTriggerAuto,
+		Mode:         mappingdomain.MaintenanceModeIncremental,
+		Status:       mappingdomain.MaintenanceStatusSuccess,
+		StartedAt:    time.Now().Add(-40 * 24 * time.Hour),
+	}
+	freshRun := &mappingdomain.MaintenanceRun{
+		ConnectionID: 1,
+		Trigger:      mappingdomain.MaintenanceTriggerAuto,
+		Mode:         mappingdomain.MaintenanceModeIncremental,
+		Status:       mappingdomain.MaintenanceStatusSuccess,
+		StartedAt:    time.Now(),
+	}
+	if err := store.CreateRun(oldRun); err != nil {
+		t.Fatalf("create old run failed: %v", err)
+	}
+	if err := store.CreateRun(freshRun); err != nil {
+		t.Fatalf("create fresh run failed: %v", err)
+	}
+	if err := store.CreateChanges([]mappingdomain.MaintenanceChange{{RunID: oldRun.ID, Kind: mappingdomain.MaintenanceKindStock, Field: "upstream_stock"}}); err != nil {
+		t.Fatalf("create old change failed: %v", err)
+	}
+
+	deleted, err := store.DeleteRunsBefore(time.Now().Add(-30 * 24 * time.Hour))
+	if err != nil {
+		t.Fatalf("delete runs failed: %v", err)
+	}
+	if deleted != 1 {
+		t.Fatalf("expected 1 deleted run, got %d", deleted)
+	}
+
+	if _, total, err := store.ListChanges(oldRun.ID, 1, 100); err != nil || total != 0 {
+		t.Fatalf("expected old changes removed, total=%d err=%v", total, err)
+	}
+	if _, total, err := store.ListRuns(mappingcontract.MaintenanceRunFilter{}); err != nil || total != 1 {
+		t.Fatalf("expected fresh run kept, total=%d err=%v", total, err)
+	}
+}

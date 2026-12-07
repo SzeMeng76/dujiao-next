@@ -17,6 +17,8 @@ func RegisterAdminRoutes(admin gin.IRoutes, handler *AdminHandler) {
 	admin.POST("/product-mappings/batch-sync", handler.BatchSyncProductMappings)
 	admin.POST("/product-mappings/batch-status", handler.BatchUpdateProductMappingStatus)
 	admin.POST("/product-mappings/batch-delete", handler.BatchDeleteProductMappings)
+	admin.GET("/upstream-maintenance/runs", handler.ListMaintenanceRuns)
+	admin.GET("/upstream-maintenance/runs/:id/changes", handler.ListMaintenanceChanges)
 	admin.GET("/upstream-products", handler.ListUpstreamProducts)
 	admin.GET("/upstream-categories", handler.ListUpstreamCategories)
 	admin.GET("/upstream-category-counts", handler.ListUpstreamCategoryCounts)

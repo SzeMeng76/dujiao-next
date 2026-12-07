@@ -134,6 +134,7 @@ type Container struct {
 	SiteConnectionRepo     siteconnectioncontract.Repository
 	ProductMappingRepo     *mappinggormstore.MappingStore
 	SKUMappingRepo         *mappinggormstore.SKUMappingStore
+	MaintenanceRepo        *mappinggormstore.MaintenanceStore
 	ProcurementOrderRepo   *procurementgormstore.Store
 	DownstreamOrderRefRepo downstreamcallbackcontract.Repository
 	ReconciliationJobRepo  reconciliationcontract.JobRepository

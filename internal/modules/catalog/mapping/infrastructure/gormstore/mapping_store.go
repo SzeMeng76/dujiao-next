@@ -183,3 +183,153 @@ func (r *MappingStore) ListUpstreamIDsByConnection(connectionID uint) ([]uint, e
 	}
 	return ids, nil
 }
+
+// MaintenanceStore 是上游维护日志（批次 + 变更明细）的 GORM 实现。
+type MaintenanceStore struct {
+	db *gorm.DB
+}
+
+var _ mappingcontract.MaintenanceRepository = (*MaintenanceStore)(nil)
+
+func NewMaintenanceStore(db *gorm.DB) *MaintenanceStore {
+	return &MaintenanceStore{db: db}
+}
+
+func (r *MaintenanceStore) CreateRun(run *mappingdomain.MaintenanceRun) error {
+	return r.db.Create(run).Error
+}
+
+func (r *MaintenanceStore) UpdateRun(run *mappingdomain.MaintenanceRun) error {
+	if run == nil || run.ID == 0 {
+		return nil
+	}
+	return r.db.Model(&mappingdomain.MaintenanceRun{}).
+		Where("id = ?", run.ID).
+		Updates(map[string]interface{}{
+			"status":         run.Status,
+			"mode":           run.Mode,
+			"planned_count":  run.PlannedCount,
+			"checked_count":  run.CheckedCount,
+			"changed_count":  run.ChangedCount,
+			"failed_count":   run.FailedCount,
+			"error_message":  run.ErrorMessage,
+			"finished_at":    run.FinishedAt,
+		}).Error
+}
+
+// createChangesChunk 单次批量插入的行数：明细可能上千条，一次 INSERT 会把 SQLite 连接占太久。
+const createChangesChunk = 200
+
+func (r *MaintenanceStore) CreateChanges(changes []mappingdomain.MaintenanceChange) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		for start := 0; start < len(changes); start += createChangesChunk {
+			end := start + createChangesChunk
+			if end > len(changes) {
+				end = len(changes)
+			}
+			if err := tx.Create(changes[start:end]).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (r *MaintenanceStore) ListRuns(filter mappingcontract.MaintenanceRunFilter) ([]mappingdomain.MaintenanceRun, int64, error) {
+	query := r.db.Model(&mappingdomain.MaintenanceRun{})
+	if filter.ConnectionID > 0 {
+		query = query.Where("connection_id = ?", filter.ConnectionID)
+	}
+	if filter.Status != "" {
+		query = query.Where("status = ?", filter.Status)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	page := filter.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := filter.PageSize
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	if pageSize > 200 {
+		pageSize = 200
+	}
+
+	var runs []mappingdomain.MaintenanceRun
+	if err := query.Order("started_at DESC, id DESC").
+		Limit(pageSize).
+		Offset((page - 1) * pageSize).
+		Find(&runs).Error; err != nil {
+		return nil, 0, err
+	}
+	return runs, total, nil
+}
+
+func (r *MaintenanceStore) ListChanges(runID uint, page, pageSize int) ([]mappingdomain.MaintenanceChange, int64, error) {
+	query := r.db.Model(&mappingdomain.MaintenanceChange{}).Where("run_id = ?", runID)
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 100
+	}
+	if pageSize > 500 {
+		pageSize = 500
+	}
+
+	var changes []mappingdomain.MaintenanceChange
+	if err := query.Order("id ASC").
+		Limit(pageSize).
+		Offset((page - 1) * pageSize).
+		Find(&changes).Error; err != nil {
+		return nil, 0, err
+	}
+	return changes, total, nil
+}
+
+// deleteRunsBatchSize 每轮清理的批次数，避免一次性大删除长时间占住 SQLite 唯一写连接。
+const deleteRunsBatchSize = 200
+
+func (r *MaintenanceStore) DeleteRunsBefore(before time.Time) (int64, error) {
+	if before.IsZero() {
+		return 0, nil
+	}
+	var deleted int64
+	for {
+		var ids []uint
+		if err := r.db.Model(&mappingdomain.MaintenanceRun{}).
+			Where("started_at < ?", before).
+			Order("id ASC").
+			Limit(deleteRunsBatchSize).
+			Pluck("id", &ids).Error; err != nil {
+			return deleted, err
+		}
+		if len(ids) == 0 {
+			return deleted, nil
+		}
+		if err := r.db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Where("run_id IN ?", ids).Delete(&mappingdomain.MaintenanceChange{}).Error; err != nil {
+				return err
+			}
+			return tx.Where("id IN ?", ids).Delete(&mappingdomain.MaintenanceRun{}).Error
+		}); err != nil {
+			return deleted, err
+		}
+		deleted += int64(len(ids))
+	}
+}

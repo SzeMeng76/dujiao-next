@@ -62,3 +62,71 @@ type SKUMapping struct {
 func (SKUMapping) TableName() string {
 	return "sku_mappings"
 }
+
+// 上游维护日志的触发方式。
+const (
+	MaintenanceTriggerAuto   = "auto"
+	MaintenanceTriggerManual = "manual"
+)
+
+// 上游维护批次状态。
+const (
+	MaintenanceStatusRunning = "running"
+	MaintenanceStatusSuccess = "success"
+	MaintenanceStatusFailed  = "failed"
+)
+
+// 上游维护批次模式。
+const (
+	MaintenanceModeFull        = "full"
+	MaintenanceModeIncremental = "incremental"
+)
+
+// 上游维护变更类型。kind 决定管理端如何展示一条变化。
+const (
+	MaintenanceKindStock   = "stock"   // 上游库存变化
+	MaintenanceKindPrice   = "price"   // 本地售价/成本变化
+	MaintenanceKindStatus  = "status"  // SKU 上架状态变化
+	MaintenanceKindDelist  = "delist"  // 上游下架/删除，本地停用
+	MaintenanceKindRestore = "restore" // 上游恢复，本地恢复上架
+	MaintenanceKindNewSKU  = "new_sku" // 上游新增 SKU
+)
+
+// MaintenanceRun 是一次上游维护（同步）批次。
+type MaintenanceRun struct {
+	ID            uint       `gorm:"primaryKey" json:"id"`
+	ConnectionID  uint       `gorm:"not null;index" json:"connection_id"`
+	Trigger       string     `gorm:"type:varchar(20);not null" json:"trigger"`
+	Mode          string     `gorm:"type:varchar(20);not null" json:"mode"`
+	Status        string     `gorm:"type:varchar(20);not null;index" json:"status"`
+	PlannedCount  int        `gorm:"not null;default:0" json:"planned_count"`
+	CheckedCount  int        `gorm:"not null;default:0" json:"checked_count"`
+	ChangedCount  int        `gorm:"not null;default:0" json:"changed_count"`
+	FailedCount   int        `gorm:"not null;default:0" json:"failed_count"`
+	ErrorMessage  string     `gorm:"type:text" json:"error_message"`
+	StartedAt     time.Time  `gorm:"not null;index" json:"started_at"`
+	FinishedAt    *time.Time `json:"finished_at,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+}
+
+// TableName 避免与其它模块的同名概念撞表。
+func (MaintenanceRun) TableName() string { return "upstream_maintenance_runs" }
+
+// MaintenanceChange 是批次内的一条变化明细（只记录真正变化的值，避免刷屏）。
+type MaintenanceChange struct {
+	ID                uint      `gorm:"primaryKey" json:"id"`
+	RunID             uint      `gorm:"not null;index" json:"run_id"`
+	ConnectionID      uint      `gorm:"not null;index" json:"connection_id"`
+	Kind              string    `gorm:"type:varchar(20);not null;index" json:"kind"`
+	UpstreamProductID uint      `gorm:"not null;default:0;index" json:"upstream_product_id"`
+	LocalProductID    uint      `gorm:"not null;default:0;index" json:"local_product_id"`
+	UpstreamSKUID     uint      `gorm:"not null;default:0" json:"upstream_sku_id"`
+	LocalSKUID        uint      `gorm:"not null;default:0" json:"local_sku_id"`
+	Field             string    `gorm:"type:varchar(40);not null" json:"field"`
+	OldValue          string    `gorm:"type:varchar(255);not null;default:''" json:"old_value"`
+	NewValue          string    `gorm:"type:varchar(255);not null;default:''" json:"new_value"`
+	Message           string    `gorm:"type:varchar(255);not null;default:''" json:"message"`
+	CreatedAt         time.Time `gorm:"index" json:"created_at"`
+}
+
+func (MaintenanceChange) TableName() string { return "upstream_maintenance_changes" }
