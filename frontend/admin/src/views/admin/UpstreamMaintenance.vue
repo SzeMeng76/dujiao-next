@@ -87,6 +87,8 @@ const importing = ref(false)
 
 // 余额总览
 const lowBalanceThreshold = ref<number | null>(null)
+const pingingAll = ref(false)
+const pingProgress = reactive({ done: 0, total: 0 })
 
 // 下架复查（跨批次的下架/恢复记录）
 const reviewChanges = ref<MaintenanceChange[]>([])
@@ -119,6 +121,33 @@ const fetchConnections = async () => {
     connections.value = res.data.data || []
   } catch {
     connections.value = []
+  }
+}
+
+// 逐个 Ping 连接以刷新余额。串行执行，避免同时打满上游限流。
+const pingAllConnections = async () => {
+  if (pingingAll.value || connections.value.length === 0) return
+  pingingAll.value = true
+  pingProgress.done = 0
+  pingProgress.total = connections.value.length
+  const failures: string[] = []
+  try {
+    for (const conn of connections.value) {
+      try {
+        await adminAPI.pingSiteConnection(conn.id)
+      } catch (err: any) {
+        failures.push(`${conn.name}: ${err?.response?.data?.message || err?.message || ''}`)
+      }
+      pingProgress.done += 1
+    }
+    await fetchConnections()
+    if (failures.length > 0) {
+      notifyError(failures.join('\n'))
+    } else {
+      notifySuccess(t('upstreamMaintenance.balance.pingAllSuccess', { count: connections.value.length }))
+    }
+  } finally {
+    pingingAll.value = false
   }
 }
 
@@ -543,10 +572,23 @@ onMounted(() => {
 
     <!-- ===== 余额总览 ===== -->
     <div v-else-if="activeTab === 'balance'" class="rounded-xl border border-border bg-card shadow-sm">
-      <div class="border-b border-border/50 px-4 py-3 text-xs text-muted-foreground">
-        <span v-if="lowBalanceThreshold !== null">{{ t('upstreamMaintenance.balance.thresholdHint', { threshold: lowBalanceThreshold }) }}</span>
-        <span v-else>{{ t('upstreamMaintenance.balance.noThreshold') }}</span>
-        <span class="ml-1">{{ t('upstreamMaintenance.balance.pingHint') }}</span>
+      <div class="flex flex-col gap-2 border-b border-border/50 px-4 py-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <span v-if="lowBalanceThreshold !== null">{{ t('upstreamMaintenance.balance.thresholdHint', { threshold: lowBalanceThreshold }) }}</span>
+          <span v-else>{{ t('upstreamMaintenance.balance.noThreshold') }}</span>
+          <span class="ml-1">{{ t('upstreamMaintenance.balance.pingHint') }}</span>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          class="h-7 shrink-0 text-xs"
+          :disabled="pingingAll || connections.length === 0"
+          @click="pingAllConnections"
+        >
+          {{ pingingAll
+            ? t('upstreamMaintenance.balance.pinging', { done: pingProgress.done, total: pingProgress.total })
+            : t('upstreamMaintenance.balance.pingAll') }}
+        </Button>
       </div>
       <Table>
         <TableHeader>

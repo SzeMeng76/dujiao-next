@@ -516,6 +516,9 @@ const messages = {
         thresholdHint: '低余额阈值：{threshold}（可在系统设置的「上游同步」里修改）',
         noThreshold: '未设置低余额阈值',
         pingHint: '余额来自最近一次 Ping 探测，可在“连接管理”里点 Ping 刷新。',
+        pingAll: '全部 Ping',
+        pinging: '正在 Ping {done}/{total}',
+        pingAllSuccess: '已刷新 {count} 个连接的余额',
         notDetected: '未探测',
         columns: {
           connection: '连接',
@@ -5691,6 +5694,9 @@ const messages = {
         thresholdHint: '低餘額閾值：{threshold}（可在系統設定的「上游同步」裡修改）',
         noThreshold: '未設定低餘額閾值',
         pingHint: '餘額來自最近一次 Ping 探測，可在「連接管理」裡點 Ping 重新整理。',
+        pingAll: '全部 Ping',
+        pinging: '正在 Ping {done}/{total}',
+        pingAllSuccess: '已重新整理 {count} 個連接的餘額',
         notDetected: '未探測',
         columns: {
           connection: '連接',
@@ -10867,6 +10873,9 @@ const messages = {
         thresholdHint: 'Low balance threshold: {threshold} (change it in Settings → Upstream Sync)',
         noThreshold: 'No low balance threshold configured',
         pingHint: 'Balance comes from the last Ping; refresh it from Connections.',
+        pingAll: 'Ping all',
+        pinging: 'Pinging {done}/{total}',
+        pingAllSuccess: 'Refreshed the balance of {count} connections',
         notDetected: 'Not detected',
         columns: {
           connection: 'Connection',
