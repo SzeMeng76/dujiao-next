@@ -59,7 +59,7 @@ interface UpstreamNewProduct {
 }
 
 const { t } = useI18n()
-const activeTab = ref<'logs' | 'new'>('logs')
+const activeTab = ref<'logs' | 'new' | 'balance'>('logs')
 const loading = ref(true)
 const { refreshing, refreshList } = useListRefresh()
 const runs = ref<MaintenanceRun[]>([])
@@ -83,6 +83,9 @@ const importTarget = ref<UpstreamNewProduct | null>(null)
 const importCategoryId = ref('__none__')
 const importAutoCreate = ref(false)
 const importing = ref(false)
+
+// 余额总览
+const lowBalanceThreshold = ref<number | null>(null)
 
 const pageSizeOptions = [10, 20, 50, 100]
 
@@ -111,6 +114,33 @@ const fetchConnections = async () => {
   } catch {
     connections.value = []
   }
+}
+
+const fetchThreshold = async () => {
+  try {
+    const res = await adminAPI.getSettings({ key: 'upstream_sync_config' })
+    const data = res.data?.data as Record<string, unknown> | undefined
+    const parsed = typeof data?.low_balance_threshold === 'string' ? Number(data.low_balance_threshold) : NaN
+    lowBalanceThreshold.value = Number.isFinite(parsed) && parsed > 0 ? parsed : null
+  } catch {
+    lowBalanceThreshold.value = null
+  }
+}
+
+const connBalance = (connection: AdminSiteConnection) => String((connection as unknown as Record<string, unknown>).last_balance ?? '')
+const connBalanceCurrency = (connection: AdminSiteConnection) => String((connection as unknown as Record<string, unknown>).last_balance_currency ?? '')
+const connBalanceAt = (connection: AdminSiteConnection) => {
+  const value = (connection as unknown as Record<string, unknown>).last_balance_at
+  return typeof value === 'string' ? value : ''
+}
+
+const balanceStatus = (connection: AdminSiteConnection) => {
+  const raw = String((connection as unknown as Record<string, unknown>).last_balance ?? '').trim()
+  if (!raw) return 'unknown'
+  const amount = Number(raw)
+  if (!Number.isFinite(amount)) return 'unknown'
+  if (lowBalanceThreshold.value !== null && amount < lowBalanceThreshold.value) return 'low'
+  return 'ok'
 }
 
 const fetchCategories = async () => {
@@ -294,6 +324,7 @@ watch(activeTab, (tab) => {
 onMounted(() => {
   fetchConnections()
   fetchCategories()
+  fetchThreshold()
   fetchRuns(1)
 })
 </script>
@@ -316,6 +347,11 @@ onMounted(() => {
         :class="activeTab === 'new' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
         @click="activeTab = 'new'"
       >{{ t('upstreamMaintenance.tabs.newProducts') }}</button>
+      <button
+        class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+        :class="activeTab === 'balance' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+        @click="activeTab = 'balance'"
+      >{{ t('upstreamMaintenance.tabs.balance') }}</button>
     </div>
 
     <div class="rounded-xl border border-border bg-card p-4 shadow-sm">
@@ -404,7 +440,7 @@ onMounted(() => {
     </div>
 
     <!-- ===== 新品待处理 ===== -->
-    <div v-else class="rounded-xl border border-border bg-card shadow-sm">
+    <div v-else-if="activeTab === 'new'" class="rounded-xl border border-border bg-card shadow-sm">
       <Table>
         <TableHeader>
           <TableRow>
@@ -454,6 +490,52 @@ onMounted(() => {
         @change-page="changeNewPage"
         @change-page-size="changeNewPageSize"
       />
+    </div>
+
+    <!-- ===== 余额总览 ===== -->
+    <div v-else class="rounded-xl border border-border bg-card shadow-sm">
+      <div class="border-b border-border/50 px-4 py-3 text-xs text-muted-foreground">
+        <span v-if="lowBalanceThreshold !== null">{{ t('upstreamMaintenance.balance.thresholdHint', { threshold: lowBalanceThreshold }) }}</span>
+        <span v-else>{{ t('upstreamMaintenance.balance.noThreshold') }}</span>
+        <span class="ml-1">{{ t('upstreamMaintenance.balance.pingHint') }}</span>
+      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{{ t('upstreamMaintenance.balance.columns.connection') }}</TableHead>
+            <TableHead>{{ t('upstreamMaintenance.balance.columns.balance') }}</TableHead>
+            <TableHead>{{ t('upstreamMaintenance.balance.columns.lastUpdated') }}</TableHead>
+            <TableHead>{{ t('upstreamMaintenance.balance.columns.status') }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-if="connections.length === 0">
+            <TableCell :colspan="4" class="py-10 text-center text-sm text-muted-foreground">{{ t('upstreamMaintenance.balance.empty') }}</TableCell>
+          </TableRow>
+          <TableRow v-for="conn in connections" v-else :key="conn.id">
+            <TableCell class="text-sm">{{ conn.name }}</TableCell>
+            <TableCell class="text-sm font-mono">
+              <template v-if="connBalance(conn)">
+                {{ connBalance(conn) }}<span v-if="connBalanceCurrency(conn)" class="ml-1 text-xs text-muted-foreground">{{ connBalanceCurrency(conn) }}</span>
+              </template>
+              <span v-else class="text-muted-foreground">{{ t('upstreamMaintenance.balance.notDetected') }}</span>
+            </TableCell>
+            <TableCell class="text-sm text-muted-foreground">{{ connBalanceAt(conn) ? formatDate(connBalanceAt(conn)) : '-' }}</TableCell>
+            <TableCell>
+              <span
+                class="inline-flex rounded-full border px-2 py-0.5 text-[11px]"
+                :class="balanceStatus(conn) === 'low'
+                  ? 'text-red-700 bg-red-50 border-red-200'
+                  : balanceStatus(conn) === 'ok'
+                    ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                    : 'text-muted-foreground bg-muted/30 border-border'"
+              >
+                {{ t(`upstreamMaintenance.balance.status.${balanceStatus(conn)}`) }}
+              </span>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
     </div>
 
     <!-- 变更明细 -->

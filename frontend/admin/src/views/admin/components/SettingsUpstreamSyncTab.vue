@@ -18,6 +18,7 @@ const form = reactive({
   sync_page_size: 50,
   sync_max_pages: 200,
   sync_conn_concurrency: 3,
+  low_balance_threshold: '',
 })
 
 const clamp = (value: unknown, min: number, max: number, fallback: number) => {
@@ -39,6 +40,7 @@ const loadConfig = async () => {
       form.sync_page_size = clamp(data.sync_page_size, 10, 200, 50)
       form.sync_max_pages = clamp(data.sync_max_pages, 10, 500, 200)
       form.sync_conn_concurrency = clamp(data.sync_conn_concurrency, 1, 10, 3)
+      form.low_balance_threshold = typeof data.low_balance_threshold === 'string' ? data.low_balance_threshold : ''
     }
   } catch {
     // ignore load error, use defaults
@@ -56,11 +58,13 @@ const save = async () => {
       sync_page_size: clamp(form.sync_page_size, 10, 200, 50),
       sync_max_pages: clamp(form.sync_max_pages, 10, 500, 200),
       sync_conn_concurrency: clamp(form.sync_conn_concurrency, 1, 10, 3),
+      low_balance_threshold: String(form.low_balance_threshold || '').trim(),
     }
     form.interval_minutes = normalized.interval_minutes
     form.sync_page_size = normalized.sync_page_size
     form.sync_max_pages = normalized.sync_max_pages
     form.sync_conn_concurrency = normalized.sync_conn_concurrency
+    form.low_balance_threshold = normalized.low_balance_threshold
     await adminAPI.updateSettings({
       key: 'upstream_sync_config',
       value: normalized,
@@ -150,6 +154,18 @@ onMounted(() => {
         <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.upstreamSync.concurrency.label') }}</label>
         <Input v-model.number="form.sync_conn_concurrency" type="number" min="1" max="10" />
         <p class="text-xs text-muted-foreground">{{ t('admin.settings.upstreamSync.concurrency.hint') }}</p>
+      </div>
+    </div>
+
+    <div class="rounded-lg border p-6 space-y-4">
+      <div>
+        <h3 class="text-sm font-semibold">{{ t('admin.settings.upstreamSync.lowBalance.title') }}</h3>
+        <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.settings.upstreamSync.lowBalance.subtitle') }}</p>
+      </div>
+      <div class="space-y-1">
+        <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.upstreamSync.lowBalance.label') }}</label>
+        <Input v-model="form.low_balance_threshold" type="text" inputmode="decimal" :placeholder="t('admin.settings.upstreamSync.lowBalance.placeholder')" />
+        <p class="text-xs text-muted-foreground">{{ t('admin.settings.upstreamSync.lowBalance.hint') }}</p>
       </div>
     </div>
   </div>

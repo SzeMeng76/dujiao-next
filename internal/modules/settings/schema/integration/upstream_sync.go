@@ -2,6 +2,8 @@ package settingsintegration
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/dujiao-next/internal/constants"
@@ -32,6 +34,8 @@ type UpstreamSyncConfig struct {
 	SyncPageSize              int  `json:"sync_page_size"`
 	SyncMaxPages              int  `json:"sync_max_pages"`
 	SyncConnConcurrency       int  `json:"sync_conn_concurrency"`
+	// LowBalanceThreshold 上游余额告警阈值（金额字符串，空表示关闭）。
+	LowBalanceThreshold string `json:"low_balance_threshold"`
 }
 
 // DefaultUpstreamSyncConfig 返回稳定的上游同步默认设置。
@@ -42,7 +46,21 @@ func DefaultUpstreamSyncConfig() UpstreamSyncConfig {
 		SyncPageSize:              upstreamSyncPageSizeDefault,
 		SyncMaxPages:              upstreamSyncMaxPagesDefault,
 		SyncConnConcurrency:       upstreamSyncConnConcurrencyDef,
+		LowBalanceThreshold:       "",
 	}
+}
+
+// normalizeLowBalanceThreshold 只接受非负金额；非法或空字符串表示关闭告警。
+func normalizeLowBalanceThreshold(raw string) string {
+	text := strings.TrimSpace(raw)
+	if text == "" {
+		return ""
+	}
+	amount, err := strconv.ParseFloat(text, 64)
+	if err != nil || amount < 0 {
+		return ""
+	}
+	return strconv.FormatFloat(amount, 'f', 2, 64)
 }
 
 // NormalizeUpstreamSyncConfig 归一化上游同步范围。
@@ -71,6 +89,7 @@ func NormalizeUpstreamSyncConfig(config UpstreamSyncConfig) UpstreamSyncConfig {
 	if config.SyncConnConcurrency > upstreamSyncConnConcurrencyMax {
 		config.SyncConnConcurrency = upstreamSyncConnConcurrencyMax
 	}
+	config.LowBalanceThreshold = normalizeLowBalanceThreshold(config.LowBalanceThreshold)
 	return config
 }
 
@@ -92,6 +111,11 @@ func DecodeUpstreamSyncConfig(raw jsonmap.JSON, fallback UpstreamSyncConfig) Ups
 	if parsed, err := settingsvalue.ParseInt(raw[constants.SettingFieldUpstreamSyncConcurrency]); err == nil {
 		result.SyncConnConcurrency = parsed
 	}
+	if value, exists := raw[constants.SettingFieldUpstreamLowBalanceThreshold]; exists {
+		if text, ok := value.(string); ok {
+			result.LowBalanceThreshold = text
+		}
+	}
 	return NormalizeUpstreamSyncConfig(result)
 }
 
@@ -102,8 +126,9 @@ func EncodeUpstreamSyncConfig(config UpstreamSyncConfig) jsonmap.JSON {
 		constants.SettingFieldUpstreamSyncIntervalMin: normalized.IntervalMinutes,
 		constants.SettingFieldUpstreamPreOrderCheck:   normalized.PreOrderStockCheckEnabled,
 		constants.SettingFieldUpstreamSyncPageSize:    normalized.SyncPageSize,
-		constants.SettingFieldUpstreamSyncMaxPages:    normalized.SyncMaxPages,
-		constants.SettingFieldUpstreamSyncConcurrency: normalized.SyncConnConcurrency,
+		constants.SettingFieldUpstreamSyncMaxPages:        normalized.SyncMaxPages,
+		constants.SettingFieldUpstreamSyncConcurrency:     normalized.SyncConnConcurrency,
+		constants.SettingFieldUpstreamLowBalanceThreshold: normalized.LowBalanceThreshold,
 	}
 }
 

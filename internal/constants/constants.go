@@ -542,6 +542,8 @@ const (
 	SettingFieldUpstreamSyncPageSize    = "sync_page_size"
 	SettingFieldUpstreamSyncMaxPages    = "sync_max_pages"
 	SettingFieldUpstreamSyncConcurrency = "sync_conn_concurrency"
+	// SettingFieldUpstreamLowBalanceThreshold 上游余额低于该值时管理端高亮提醒；空字符串表示关闭。
+	SettingFieldUpstreamLowBalanceThreshold = "low_balance_threshold"
 
 	SettingKeyCallbackRoutesConfig = "callback_routes_config"
 
