@@ -303,6 +303,42 @@ func (r *MaintenanceStore) ListChanges(runID uint, page, pageSize int) ([]mappin
 	return changes, total, nil
 }
 
+func (r *MaintenanceStore) ListChangesByFilter(filter mappingcontract.MaintenanceChangeFilter) ([]mappingdomain.MaintenanceChange, int64, error) {
+	query := r.db.Model(&mappingdomain.MaintenanceChange{})
+	if filter.ConnectionID > 0 {
+		query = query.Where("connection_id = ?", filter.ConnectionID)
+	}
+	if len(filter.Kinds) > 0 {
+		query = query.Where("kind IN ?", filter.Kinds)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	page := filter.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := filter.PageSize
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	if pageSize > 200 {
+		pageSize = 200
+	}
+
+	var changes []mappingdomain.MaintenanceChange
+	if err := query.Order("id DESC").
+		Limit(pageSize).
+		Offset((page - 1) * pageSize).
+		Find(&changes).Error; err != nil {
+		return nil, 0, err
+	}
+	return changes, total, nil
+}
+
 // deleteRunsBatchSize 每轮清理的批次数，避免一次性大删除长时间占住 SQLite 唯一写连接。
 const deleteRunsBatchSize = 200
 

@@ -1174,3 +1174,14 @@ func (s *Service) IgnoreNewUpstreamProducts(connectionID uint, upstreamProductID
 	}
 	return s.newProducts.Ignore(connectionID, upstreamProductIDs)
 }
+
+// ListMaintenanceChangesByFilter 跨批次查询变更明细，供下架复查等聚合视图使用。
+func (s *Service) ListMaintenanceChangesByFilter(filter mappingcontract.MaintenanceChangeFilter) ([]mappingdomain.MaintenanceChange, int64, error) {
+	if s == nil || s.maintenance == nil {
+		return nil, 0, nil
+	}
+	if filter.Page < 1 {
+		filter.Page = 1
+	}
+	return s.maintenance.ListChangesByFilter(filter)
+}

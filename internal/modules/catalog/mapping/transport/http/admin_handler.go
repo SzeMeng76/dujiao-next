@@ -3,6 +3,7 @@ package mappinghttp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	mappingapp "github.com/dujiao-next/internal/modules/catalog/mapping/application"
@@ -32,6 +33,7 @@ type ProductMappingService interface {
 	ListMaintenanceChanges(runID uint, page, pageSize int) ([]mappingdomain.MaintenanceChange, int64, error)
 	ListNewUpstreamProducts(filter mappingcontract.NewProductFilter) ([]mappingdomain.UpstreamNewProduct, int64, error)
 	IgnoreNewUpstreamProducts(connectionID uint, upstreamProductIDs []uint) error
+	ListMaintenanceChangesByFilter(filter mappingcontract.MaintenanceChangeFilter) ([]mappingdomain.MaintenanceChange, int64, error)
 	GetMappedUpstreamIDs(connectionID uint) ([]uint, error)
 	ListUpstreamCategories(connectionID uint) ([]upstream.UpstreamCategory, bool, error)
 	ListUpstreamCategoryCounts(ctx context.Context, connectionID uint) (map[uint]int, int, error)
@@ -608,4 +610,63 @@ func (h *AdminHandler) IgnoreUpstreamNewProducts(c *gin.Context) {
 	}
 
 	response.Success(c, gin.H{"ignored": len(req.UpstreamProductIDs)})
+}
+
+// maintenanceChangeKinds 允许筛选的变更类型，与 domain 常量保持一致。
+var maintenanceChangeKinds = map[string]struct{}{
+	mappingdomain.MaintenanceKindStock:   {},
+	mappingdomain.MaintenanceKindPrice:   {},
+	mappingdomain.MaintenanceKindStatus:  {},
+	mappingdomain.MaintenanceKindDelist:  {},
+	mappingdomain.MaintenanceKindRestore: {},
+	mappingdomain.MaintenanceKindNewSKU:  {},
+}
+
+func parseMaintenanceKinds(raw string) ([]string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	kinds := make([]string, 0)
+	for _, part := range strings.Split(raw, ",") {
+		kind := strings.TrimSpace(part)
+		if kind == "" {
+			continue
+		}
+		if _, ok := maintenanceChangeKinds[kind]; !ok {
+			return nil, fmt.Errorf("invalid maintenance kind: %s", kind)
+		}
+		kinds = append(kinds, kind)
+	}
+	return kinds, nil
+}
+
+// ListMaintenanceChangeFeed 跨批次的变更明细（下架复查等聚合视图）。
+func (h *AdminHandler) ListMaintenanceChangeFeed(c *gin.Context) {
+	page, pageSize := ginutil.ParsePaginationWithKeys(c, "page", "page_size", 20)
+	connectionID, _ := ginutil.ParseQueryUint(c.Query("connection_id"), false)
+
+	kinds, err := parseMaintenanceKinds(c.Query("kinds"))
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
+		return
+	}
+
+	items, total, err := h.service.ListMaintenanceChangesByFilter(mappingcontract.MaintenanceChangeFilter{
+		ConnectionID: connectionID,
+		Kinds:        kinds,
+		Page:         page,
+		PageSize:     pageSize,
+	})
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.upstream_products_fetch_failed", err)
+		return
+	}
+
+	response.Success(c, gin.H{
+		"items":     items,
+		"total":     total,
+		"page":      page,
+		"page_size": pageSize,
+	})
 }

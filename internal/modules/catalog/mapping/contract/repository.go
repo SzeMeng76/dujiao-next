@@ -113,6 +113,14 @@ type MaintenanceRunFilter struct {
 	PageSize     int
 }
 
+// MaintenanceChangeFilter 是跨批次的变更明细筛选（下架复查等视图使用）。
+type MaintenanceChangeFilter struct {
+	ConnectionID uint
+	Kinds        []string
+	Page         int
+	PageSize     int
+}
+
 // MaintenanceRepository 是上游维护日志（批次 + 变更明细）的持久化端口。
 type MaintenanceRepository interface {
 	CreateRun(run *mappingdomain.MaintenanceRun) error
@@ -120,6 +128,8 @@ type MaintenanceRepository interface {
 	CreateChanges(changes []mappingdomain.MaintenanceChange) error
 	ListRuns(filter MaintenanceRunFilter) ([]mappingdomain.MaintenanceRun, int64, error)
 	ListChanges(runID uint, page, pageSize int) ([]mappingdomain.MaintenanceChange, int64, error)
+	// ListChangesByFilter 跨批次查询明细，供下架复查等聚合视图使用。
+	ListChangesByFilter(filter MaintenanceChangeFilter) ([]mappingdomain.MaintenanceChange, int64, error)
 	// DeleteRunsBefore 清理旧批次及其明细，返回删除的批次数。
 	DeleteRunsBefore(before time.Time) (int64, error)
 }

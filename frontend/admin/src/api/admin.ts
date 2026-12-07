@@ -726,6 +726,7 @@ export const adminAPI = {
   getUpstreamProducts: (params?: Record<string, unknown>) => api.get('/admin/upstream-products', { params, timeoutMs: 120000 }),
   getUpstreamMaintenanceRuns: (params?: Record<string, unknown>) => api.get('/admin/upstream-maintenance/runs', { params }),
   getUpstreamMaintenanceChanges: (id: number, params?: Record<string, unknown>) => api.get(`/admin/upstream-maintenance/runs/${id}/changes`, { params }),
+  getUpstreamMaintenanceChangeFeed: (params?: Record<string, unknown>) => api.get('/admin/upstream-maintenance/changes', { params }),
   getUpstreamNewProducts: (params?: Record<string, unknown>) => api.get('/admin/upstream-new-products', { params }),
   ignoreUpstreamNewProducts: (data: { connection_id: number; upstream_product_ids: number[] }) => api.post('/admin/upstream-new-products/ignore', data),
   getUpstreamCategories: (params: { connection_id: string }) => api.get('/admin/upstream-categories', { params, timeoutMs: 120000 }),

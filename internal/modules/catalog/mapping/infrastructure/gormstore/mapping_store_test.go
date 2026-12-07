@@ -387,3 +387,43 @@ func TestNewProductStoreUpsertListIgnore(t *testing.T) {
 		t.Fatalf("expected no products for other connection, total=%d err=%v", total, err)
 	}
 }
+
+func TestMaintenanceStoreListChangesByFilter(t *testing.T) {
+	store := setupMaintenanceStoreTest(t)
+	run := &mappingdomain.MaintenanceRun{
+		ConnectionID: 5,
+		Trigger:      mappingdomain.MaintenanceTriggerAuto,
+		Mode:         mappingdomain.MaintenanceModeFull,
+		Status:       mappingdomain.MaintenanceStatusSuccess,
+		StartedAt:    time.Now(),
+	}
+	if err := store.CreateRun(run); err != nil {
+		t.Fatalf("create run failed: %v", err)
+	}
+	if err := store.CreateChanges([]mappingdomain.MaintenanceChange{
+		{RunID: run.ID, ConnectionID: 5, Kind: mappingdomain.MaintenanceKindDelist, Field: "upstream_status"},
+		{RunID: run.ID, ConnectionID: 5, Kind: mappingdomain.MaintenanceKindRestore, Field: "upstream_status"},
+		{RunID: run.ID, ConnectionID: 5, Kind: mappingdomain.MaintenanceKindStock, Field: "upstream_stock"},
+		{RunID: run.ID, ConnectionID: 6, Kind: mappingdomain.MaintenanceKindDelist, Field: "upstream_status"},
+	}); err != nil {
+		t.Fatalf("create changes failed: %v", err)
+	}
+
+	items, total, err := store.ListChangesByFilter(mappingcontract.MaintenanceChangeFilter{
+		ConnectionID: 5,
+		Kinds:        []string{mappingdomain.MaintenanceKindDelist, mappingdomain.MaintenanceKindRestore},
+		Page:         1,
+		PageSize:     20,
+	})
+	if err != nil {
+		t.Fatalf("list changes by filter failed: %v", err)
+	}
+	if total != 2 || len(items) != 2 {
+		t.Fatalf("expected 2 delist/restore changes for connection 5, got %d (total %d)", len(items), total)
+	}
+	for _, item := range items {
+		if item.ConnectionID != 5 || item.Kind == mappingdomain.MaintenanceKindStock {
+			t.Fatalf("unexpected item: %+v", item)
+		}
+	}
+}

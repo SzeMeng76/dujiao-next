@@ -34,6 +34,7 @@ interface MaintenanceRun {
 interface MaintenanceChange {
   id: number
   run_id: number
+  connection_id: number
   kind: string
   upstream_product_id: number
   local_product_id: number
@@ -59,7 +60,7 @@ interface UpstreamNewProduct {
 }
 
 const { t } = useI18n()
-const activeTab = ref<'logs' | 'new' | 'balance'>('logs')
+const activeTab = ref<'logs' | 'new' | 'balance' | 'review'>('logs')
 const loading = ref(true)
 const { refreshing, refreshList } = useListRefresh()
 const runs = ref<MaintenanceRun[]>([])
@@ -86,6 +87,11 @@ const importing = ref(false)
 
 // 余额总览
 const lowBalanceThreshold = ref<number | null>(null)
+
+// 下架复查（跨批次的下架/恢复记录）
+const reviewChanges = ref<MaintenanceChange[]>([])
+const loadingReview = ref(false)
+const reviewPagination = reactive({ page: 1, page_size: 20, total: 0, total_page: 1 })
 
 const pageSizeOptions = [10, 20, 50, 100]
 
@@ -226,9 +232,40 @@ const openDetail = async (run: MaintenanceRun) => {
   await fetchChanges(run, 1)
 }
 
+const fetchReviewChanges = async (page = 1) => {
+  loadingReview.value = true
+  try {
+    const params: Record<string, unknown> = {
+      page,
+      page_size: reviewPagination.page_size,
+      kinds: 'delist,restore',
+    }
+    if (filters.connection_id && filters.connection_id !== '__all__') params.connection_id = filters.connection_id
+
+    const res = await adminAPI.getUpstreamMaintenanceChangeFeed(params)
+    const data = res.data.data || {}
+    reviewChanges.value = data.items || []
+    reviewPagination.page = data.page || page
+    reviewPagination.page_size = data.page_size || reviewPagination.page_size
+    reviewPagination.total = data.total || 0
+    reviewPagination.total_page = Math.max(1, Math.ceil(reviewPagination.total / reviewPagination.page_size))
+  } catch (err: any) {
+    notifyError(err?.response?.data?.message || err?.message)
+    reviewChanges.value = []
+    reviewPagination.total = 0
+    reviewPagination.total_page = 1
+  } finally {
+    loadingReview.value = false
+  }
+}
+
 const handleFilterChange = () => {
   if (activeTab.value === 'new') {
     fetchNewProducts(1)
+    return
+  }
+  if (activeTab.value === 'review') {
+    fetchReviewChanges(1)
     return
   }
   fetchRuns(1)
@@ -248,9 +285,15 @@ const changeNewPageSize = (size: number) => {
 const changeDetailPage = (page: number) => {
   if (detailRun.value) fetchChanges(detailRun.value, page)
 }
+const changeReviewPage = (page: number) => fetchReviewChanges(page)
+
 const refresh = () => {
   if (activeTab.value === 'new') {
     refreshList(() => fetchNewProducts(1))
+    return
+  }
+  if (activeTab.value === 'review') {
+    refreshList(() => fetchReviewChanges(1))
     return
   }
   refreshList(() => fetchRuns(1, { preserveRows: true }))
@@ -319,6 +362,7 @@ const kindLabel = (kind: string) => t(`upstreamMaintenance.kinds.${kind}`, kind)
 
 watch(activeTab, (tab) => {
   if (tab === 'new' && newProducts.value.length === 0) fetchNewProducts(1)
+  if (tab === 'review' && reviewChanges.value.length === 0) fetchReviewChanges(1)
 })
 
 onMounted(() => {
@@ -352,6 +396,11 @@ onMounted(() => {
         :class="activeTab === 'balance' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
         @click="activeTab = 'balance'"
       >{{ t('upstreamMaintenance.tabs.balance') }}</button>
+      <button
+        class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+        :class="activeTab === 'review' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+        @click="activeTab = 'review'"
+      >{{ t('upstreamMaintenance.tabs.review') }}</button>
     </div>
 
     <div class="rounded-xl border border-border bg-card p-4 shadow-sm">
@@ -493,7 +542,7 @@ onMounted(() => {
     </div>
 
     <!-- ===== 余额总览 ===== -->
-    <div v-else class="rounded-xl border border-border bg-card shadow-sm">
+    <div v-else-if="activeTab === 'balance'" class="rounded-xl border border-border bg-card shadow-sm">
       <div class="border-b border-border/50 px-4 py-3 text-xs text-muted-foreground">
         <span v-if="lowBalanceThreshold !== null">{{ t('upstreamMaintenance.balance.thresholdHint', { threshold: lowBalanceThreshold }) }}</span>
         <span v-else>{{ t('upstreamMaintenance.balance.noThreshold') }}</span>
@@ -536,6 +585,56 @@ onMounted(() => {
           </TableRow>
         </TableBody>
       </Table>
+    </div>
+
+    <!-- ===== 下架复查 ===== -->
+    <div v-else class="rounded-xl border border-border bg-card shadow-sm">
+      <div class="border-b border-border/50 px-4 py-3 text-xs text-muted-foreground">{{ t('upstreamMaintenance.review.hint') }}</div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{{ t('upstreamMaintenance.review.columns.time') }}</TableHead>
+            <TableHead>{{ t('upstreamMaintenance.review.columns.connection') }}</TableHead>
+            <TableHead>{{ t('upstreamMaintenance.review.columns.product') }}</TableHead>
+            <TableHead>{{ t('upstreamMaintenance.review.columns.kind') }}</TableHead>
+            <TableHead>{{ t('upstreamMaintenance.review.columns.change') }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-if="loadingReview">
+            <TableCell :colspan="5" class="p-0">
+              <TableSkeleton :columns="5" :rows="5" />
+            </TableCell>
+          </TableRow>
+          <TableRow v-else-if="reviewChanges.length === 0">
+            <TableCell :colspan="5" class="py-10 text-center text-sm text-muted-foreground">{{ t('upstreamMaintenance.review.empty') }}</TableCell>
+          </TableRow>
+          <TableRow v-for="change in reviewChanges" v-else :key="change.id">
+            <TableCell class="text-sm text-muted-foreground">{{ formatDate(change.created_at) }}</TableCell>
+            <TableCell class="text-sm">{{ connectionName(change.connection_id) }}</TableCell>
+            <TableCell class="text-xs">
+              <span class="font-mono">#{{ change.upstream_product_id }}</span>
+              <span v-if="change.local_product_id" class="ml-1 text-muted-foreground">→ #{{ change.local_product_id }}</span>
+            </TableCell>
+            <TableCell class="text-sm">{{ kindLabel(change.kind) }}</TableCell>
+            <TableCell class="text-xs">
+              <span class="font-mono">{{ change.old_value || '-' }}</span>
+              <span class="mx-1 text-muted-foreground">→</span>
+              <span class="font-mono">{{ change.new_value || '-' }}</span>
+              <span v-if="change.message" class="ml-2 text-muted-foreground">{{ change.message }}</span>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+      <ListPagination
+        :page="reviewPagination.page"
+        :total-page="reviewPagination.total_page"
+        :total="reviewPagination.total"
+        :page-size="reviewPagination.page_size"
+        :page-size-options="pageSizeOptions"
+        @change-page="changeReviewPage"
+        @change-page-size="(size: number) => { reviewPagination.page_size = size; fetchReviewChanges(1) }"
+      />
     </div>
 
     <!-- 变更明细 -->
