@@ -217,6 +217,14 @@ func CreatePayment(ctx context.Context, cfg *Config, input CreateInput) (*Create
 // 又能在轮换后较快跟上。
 const certPublicKeyCacheTTL = 10 * time.Minute
 
+// 新证书接口:整表缓存 + 未知 serial 节流,规则见官方
+// webhook-query-certificate-new 文档。
+const (
+	certNewPath         = "/binancepay/openapi/certificates-new"
+	certNewMaxAge       = 24 * time.Hour
+	certNewUnknownRetry = time.Minute
+)
+
 // certPublicKeyCache 缓存 certSerial -> certPublic。
 // key 由 APIBaseURL 与 certSerial 组成，避免多套配置/多环境互相串用公钥。
 var certPublicKeyCache = struct {
@@ -234,6 +242,118 @@ func resetCertPublicKeyCache() {
 	certPublicKeyCache.Lock()
 	certPublicKeyCache.entries = map[string]certPublicKeyEntry{}
 	certPublicKeyCache.Unlock()
+}
+
+// 新证书(Query New Certificate)缓存。
+// 官方要求整表缓存 certSerial -> certPublic 并按 serial 精确匹配:
+// 未知 serial 在缓存重建后 1 分钟内不再请求接口,且整表至少每天重建一次,
+// 避免任何人拿回调 URL 发任意 serial 把接口刷到限流。
+var certNewCache = struct {
+	sync.Mutex
+	sets map[string]*certNewSet
+}{sets: map[string]*certNewSet{}}
+
+type certNewSet struct {
+	mu      sync.Mutex
+	keys    map[string]string
+	builtAt time.Time
+}
+
+// resetCertNewCache 清空新证书缓存，仅供测试使用。
+func resetCertNewCache() {
+	certNewCache.Lock()
+	certNewCache.sets = map[string]*certNewSet{}
+	certNewCache.Unlock()
+}
+
+// certNewSetFor 按 APIBaseURL 隔离缓存，避免多套配置互相串用公钥。
+func certNewSetFor(baseURL string) *certNewSet {
+	certNewCache.Lock()
+	defer certNewCache.Unlock()
+	set, ok := certNewCache.sets[baseURL]
+	if !ok {
+		set = &certNewSet{}
+		certNewCache.sets[baseURL] = set
+	}
+	return set
+}
+
+// requestNewCertificates 调 Query New Certificate API，返回 certSerial -> certPublic。
+// 列表为空是合法状态(Binance 尚未启用新证书)，此时返回空 map 并照常缓存。
+func requestNewCertificates(ctx context.Context, cfg *Config) (map[string]string, error) {
+	body, statusCode, err := doSignedRequest(ctx, cfg, certNewPath, map[string]interface{}{})
+	if err != nil {
+		return nil, err
+	}
+	if statusCode < 200 || statusCode >= 300 {
+		return nil, fmt.Errorf("%w: fetch new certificates status %d", ErrResponseInvalid, statusCode)
+	}
+	raw, err := decodeRawMap(body)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(gatewaycommon.ReadString(raw, "status"), "SUCCESS") {
+		return nil, fmt.Errorf("%w: %s", ErrResponseInvalid, gatewaycommon.ReadString(raw, "errorMessage"))
+	}
+	dataArr, ok := raw["data"].([]interface{})
+	if !ok {
+		return nil, fmt.Errorf("%w: missing new certificates data", ErrResponseInvalid)
+	}
+	keys := make(map[string]string, len(dataArr))
+	for _, item := range dataArr {
+		entry, ok := item.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		// 官方要求按 serial 精确匹配，顺序无意义，不能取首/尾元素。
+		serial := strings.TrimSpace(gatewaycommon.ReadString(entry, "certSerial"))
+		publicKey := gatewaycommon.ReadString(entry, "certPublic")
+		if serial == "" || publicKey == "" {
+			continue
+		}
+		keys[serial] = publicKey
+	}
+	return keys, nil
+}
+
+// fetchNewCertPublicKey 按 BinancePay-Certificate-SN-New 取新证书公钥。
+func fetchNewCertPublicKey(ctx context.Context, cfg *Config, certSN string, now time.Time) (string, error) {
+	certSN = strings.TrimSpace(certSN)
+	if certSN == "" {
+		return "", fmt.Errorf("%w: missing new certificate serial", ErrSignatureInvalid)
+	}
+	baseURL := strings.TrimRight(strings.TrimSpace(cfg.APIBaseURL), "/")
+	set := certNewSetFor(baseURL)
+
+	set.mu.Lock()
+	defer set.mu.Unlock()
+
+	stale := now.Sub(set.builtAt) >= certNewMaxAge
+	if !stale && !set.builtAt.IsZero() {
+		if key, ok := set.keys[certSN]; ok {
+			return key, nil
+		}
+		// 缓存刚重建过:未知 serial 直接拒绝，不再请求接口。
+		if now.Sub(set.builtAt) < certNewUnknownRetry {
+			return "", fmt.Errorf("%w: unknown new certificate serial %s", ErrSignatureInvalid, certSN)
+		}
+	}
+
+	keys, err := requestNewCertificates(ctx, cfg)
+	if err != nil {
+		// 接口不可用时回落到已缓存的公钥，避免网络抖动让正常回调失败。
+		if key, ok := set.keys[certSN]; ok {
+			return key, nil
+		}
+		return "", err
+	}
+	set.keys = keys
+	set.builtAt = now
+
+	if key, ok := keys[certSN]; ok {
+		return key, nil
+	}
+	return "", fmt.Errorf("%w: unknown new certificate serial %s", ErrSignatureInvalid, certSN)
 }
 
 func certPublicKeyCacheKey(cfg *Config, certSN string) string {
@@ -350,8 +470,7 @@ func VerifyAndParseWebhook(ctx context.Context, cfg *Config, headers map[string]
 
 	timestampStr := getHeaderValue(headers, "BinancePay-Timestamp")
 	nonce := getHeaderValue(headers, "BinancePay-Nonce")
-	signatureB64 := getHeaderValue(headers, "BinancePay-Signature")
-	if timestampStr == "" || nonce == "" || signatureB64 == "" {
+	if timestampStr == "" || nonce == "" {
 		return nil, fmt.Errorf("%w: missing required BinancePay headers", ErrSignatureInvalid)
 	}
 
@@ -369,20 +488,40 @@ func VerifyAndParseWebhook(ctx context.Context, cfg *Config, headers map[string]
 		}
 	}
 
-	// 按 webhook 头里的证书 SN 精确匹配公钥；证书轮换期新旧并存，
-	// 盲取第一个会导致用旧证书签名的真实回调验签失败。
-	certSN := getHeaderValue(headers, "BinancePay-Certificate-SN")
-	pubKeyPEM, err := fetchCertPublicKey(ctx, cfg, certSN)
-	if err != nil {
-		return nil, fmt.Errorf("%w: fetch public key: %v", ErrSignatureInvalid, err)
-	}
-	sigBytes, err := base64.StdEncoding.DecodeString(signatureB64)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid signature encoding", ErrSignatureInvalid)
-	}
 	payload := timestampStr + "\n" + nonce + "\n" + string(body) + "\n"
-	if err := verifyRSASHA256(pubKeyPEM, []byte(payload), sigBytes); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrSignatureInvalid, err)
+
+	// 新证书启用后 webhook 会同时带 BinancePay-Signature-New 与
+	// BinancePay-Certificate-SN-New。只要带了新签名就只用新证书验:
+	// 验不过直接拒绝，不能回退旧签名，否则新证书形同虚设。
+	sigNew := getHeaderValue(headers, "BinancePay-Signature-New")
+	snNew := getHeaderValue(headers, "BinancePay-Certificate-SN-New")
+	if sigNew != "" || snNew != "" {
+		if sigNew == "" || snNew == "" {
+			return nil, fmt.Errorf("%w: incomplete new certificate headers", ErrSignatureInvalid)
+		}
+		pubKeyPEM, err := fetchNewCertPublicKey(ctx, cfg, snNew, now)
+		if err != nil {
+			return nil, fmt.Errorf("%w: fetch new public key: %v", ErrSignatureInvalid, err)
+		}
+		if err := verifyWebhookSignature(pubKeyPEM, sigNew, payload); err != nil {
+			return nil, err
+		}
+	} else {
+		// 过渡期:新证书尚未启用时仍按旧头验签。
+		signatureB64 := getHeaderValue(headers, "BinancePay-Signature")
+		if signatureB64 == "" {
+			return nil, fmt.Errorf("%w: missing required BinancePay headers", ErrSignatureInvalid)
+		}
+		// 按 webhook 头里的证书 SN 精确匹配公钥；证书轮换期新旧并存，
+		// 盲取第一个会导致用旧证书签名的真实回调验签失败。
+		certSN := getHeaderValue(headers, "BinancePay-Certificate-SN")
+		pubKeyPEM, err := fetchCertPublicKey(ctx, cfg, certSN)
+		if err != nil {
+			return nil, fmt.Errorf("%w: fetch public key: %v", ErrSignatureInvalid, err)
+		}
+		if err := verifyWebhookSignature(pubKeyPEM, signatureB64, payload); err != nil {
+			return nil, err
+		}
 	}
 
 	raw, err := decodeRawMap(body)
@@ -425,6 +564,18 @@ func VerifyAndParseWebhook(ctx context.Context, cfg *Config, headers map[string]
 		result.Status = constants.PaymentStatusPending
 	}
 	return result, nil
+}
+
+// verifyWebhookSignature 校验 webhook 签名:Base64 解码后按 RSA-SHA256 验。
+func verifyWebhookSignature(pubKeyPEM, signatureB64, payload string) error {
+	sigBytes, err := base64.StdEncoding.DecodeString(signatureB64)
+	if err != nil {
+		return fmt.Errorf("%w: invalid signature encoding", ErrSignatureInvalid)
+	}
+	if err := verifyRSASHA256(pubKeyPEM, []byte(payload), sigBytes); err != nil {
+		return fmt.Errorf("%w: %v", ErrSignatureInvalid, err)
+	}
+	return nil
 }
 
 func verifyRSASHA256(pubKeyPEM string, payload, sig []byte) error {
