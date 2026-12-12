@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/modules/accountcheck/contract"
 	"github.com/dujiao-next/internal/modules/accountcheck/domain"
 )
@@ -51,9 +52,55 @@ func (s *cacheStub) SetString(_ context.Context, _ string, _ string, ttl time.Du
 	return nil
 }
 
+type gateStub struct {
+	order    contract.AccessOrder
+	orderErr error
+	userPaid bool
+	userErr  error
+	statuses []string
+}
+
+func (s *gateStub) FindGuestOrder(context.Context, string, string) (contract.AccessOrder, error) {
+	return s.order, s.orderErr
+}
+
+func (s *gateStub) UserHasPaidOrder(_ context.Context, _ uint, statuses []string) (bool, error) {
+	s.statuses = statuses
+	return s.userPaid, s.userErr
+}
+
+type tokensStub struct {
+	grantErr error
+	verifyOK bool
+	subject  string
+	lastTTL  time.Duration
+}
+
+func (s *tokensStub) Issue(subject string, ttl time.Duration) (string, time.Time, error) {
+	if s.grantErr != nil {
+		return "", time.Time{}, s.grantErr
+	}
+	s.subject = subject
+	s.lastTTL = ttl
+	return "token:" + subject, time.Now().Add(ttl), nil
+}
+
+func (s *tokensStub) Verify(string) (string, bool) {
+	return "", s.verifyOK
+}
+
 func newTestService(t *testing.T, config contract.ConfigReader, checker contract.Checker, cacheStore contract.Cache) *Service {
 	t.Helper()
-	service, err := NewService(config, checker, cacheStore)
+	service, err := NewService(config, checker, cacheStore, &gateStub{}, &tokensStub{verifyOK: true})
+	if err != nil {
+		t.Fatalf("new service: %v", err)
+	}
+	return service
+}
+
+func newGatedService(t *testing.T, config contract.ConfigReader, gate contract.OrderGate, tokens contract.AccessTokens) *Service {
+	t.Helper()
+	service, err := NewService(config, &checkerStub{}, &cacheStub{}, gate, tokens)
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}
@@ -71,7 +118,7 @@ func TestCheckRejectsUnsupportedPlatform(t *testing.T) {
 	checker := &checkerStub{}
 	service := newTestService(t, enabledConfig(), checker, &cacheStub{})
 
-	if _, err := service.Check(context.Background(), "myspace", "someone"); !errors.Is(err, ErrUnsupportedPlatform) {
+	if _, err := service.Check(context.Background(), "myspace", "someone", ""); !errors.Is(err, ErrUnsupportedPlatform) {
 		t.Fatalf("want ErrUnsupportedPlatform, got %v", err)
 	}
 	if checker.calls != 0 {
@@ -90,7 +137,7 @@ func TestCheckRejectsInvalidIdentifier(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			checker := &checkerStub{}
 			service := newTestService(t, enabledConfig(), checker, &cacheStub{})
-			if _, err := service.Check(context.Background(), "x", identifier); !errors.Is(err, ErrInvalidIdentifier) {
+			if _, err := service.Check(context.Background(), "x", identifier, ""); !errors.Is(err, ErrInvalidIdentifier) {
 				t.Fatalf("want ErrInvalidIdentifier, got %v", err)
 			}
 			if checker.calls != 0 {
@@ -104,7 +151,7 @@ func TestCheckReturnsDisabledWhenNotConfigured(t *testing.T) {
 	checker := &checkerStub{}
 	service := newTestService(t, configStub{enabled: false}, checker, &cacheStub{})
 
-	if _, err := service.Check(context.Background(), "x", "developer"); !errors.Is(err, ErrDisabled) {
+	if _, err := service.Check(context.Background(), "x", "developer", ""); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("want ErrDisabled, got %v", err)
 	}
 	if checker.calls != 0 {
@@ -120,7 +167,7 @@ func TestCheckUsesCachedResult(t *testing.T) {
 	cache := &cacheStub{value: string(data)}
 	service := newTestService(t, enabledConfig(), checker, cache)
 
-	result, err := service.Check(context.Background(), "x", "developer")
+	result, err := service.Check(context.Background(), "x", "developer", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -137,7 +184,7 @@ func TestCheckDegradesWhenUpstreamFails(t *testing.T) {
 	cache := &cacheStub{}
 	service := newTestService(t, enabledConfig(), checker, cache)
 
-	result, err := service.Check(context.Background(), "x", "developer")
+	result, err := service.Check(context.Background(), "x", "developer", "")
 	if err != nil {
 		t.Fatalf("upstream failure must not surface as error, got %v", err)
 	}
@@ -154,7 +201,7 @@ func TestCheckPassesNormalizedTargetAndCaches(t *testing.T) {
 	cache := &cacheStub{}
 	service := newTestService(t, enabledConfig(), checker, cache)
 
-	result, err := service.Check(context.Background(), " X ", " Developer ")
+	result, err := service.Check(context.Background(), " X ", " Developer ", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -166,5 +213,152 @@ func TestCheckPassesNormalizedTargetAndCaches(t *testing.T) {
 	}
 	if cache.sets != 1 || cache.lastTTL != time.Minute {
 		t.Fatalf("want one cache write with ttl 1m, got %d writes ttl=%s", cache.sets, cache.lastTTL)
+	}
+}
+
+func gatedConfig(require bool) configStub {
+	config := enabledConfig()
+	config.endpoint.RequirePurchase = require
+	return config
+}
+
+func TestCheckRequiresAccessTokenWhenPurchaseGateEnabled(t *testing.T) {
+	checker := &checkerStub{}
+	service := newGatedService(t, gatedConfig(true), &gateStub{}, &tokensStub{verifyOK: false})
+
+	if _, err := service.Check(context.Background(), "x", "developer", ""); !errors.Is(err, ErrAccessRequired) {
+		t.Fatalf("want ErrAccessRequired, got %v", err)
+	}
+	if checker.calls != 0 {
+		t.Fatalf("checker must not be called without access token, got %d calls", checker.calls)
+	}
+}
+
+func TestCheckAllowsVerifiedAccessToken(t *testing.T) {
+	checker := &checkerStub{result: domain.Result{Status: domain.StatusFound}}
+	service, err := NewService(gatedConfig(true), checker, &cacheStub{}, &gateStub{}, &tokensStub{verifyOK: true})
+	if err != nil {
+		t.Fatalf("new service: %v", err)
+	}
+
+	result, err := service.Check(context.Background(), "x", "developer", "signed-token")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Status != domain.StatusFound {
+		t.Fatalf("expected upstream result, got %q", result.Status)
+	}
+	if checker.calls != 1 {
+		t.Fatalf("want one upstream call, got %d", checker.calls)
+	}
+}
+
+func TestCheckSkipsAccessGateWhenDisabled(t *testing.T) {
+	service := newGatedService(t, gatedConfig(false), &gateStub{}, &tokensStub{verifyOK: false})
+
+	if _, err := service.Check(context.Background(), "x", "developer", ""); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestVerifyGuestOrderRejectsMismatch(t *testing.T) {
+	service := newGatedService(t, gatedConfig(true), &gateStub{}, &tokensStub{})
+
+	if _, err := service.VerifyGuestOrder(context.Background(), "DJ20260101120000123456", "buyer@example.com"); !errors.Is(err, ErrOrderNotFound) {
+		t.Fatalf("want ErrOrderNotFound, got %v", err)
+	}
+}
+
+func TestVerifyGuestOrderRejectsMalformedInput(t *testing.T) {
+	cases := map[string][2]string{
+		"blank order":    {"", "buyer@example.com"},
+		"space in order": {"DJ 123", "buyer@example.com"},
+		"bad email":      {"DJ123", "not-an-email"},
+		"blank email":    {"DJ123", ""},
+	}
+	for name, input := range cases {
+		t.Run(name, func(t *testing.T) {
+			service := newGatedService(t, gatedConfig(true), &gateStub{}, &tokensStub{})
+			if _, err := service.VerifyGuestOrder(context.Background(), input[0], input[1]); !errors.Is(err, ErrOrderNotFound) {
+				t.Fatalf("want ErrOrderNotFound, got %v", err)
+			}
+		})
+	}
+}
+
+func TestVerifyGuestOrderRejectsUnpaidOrder(t *testing.T) {
+	gate := &gateStub{order: contract.AccessOrder{Found: true, Status: constants.OrderStatusPendingPayment}}
+	service := newGatedService(t, gatedConfig(true), gate, &tokensStub{})
+
+	if _, err := service.VerifyGuestOrder(context.Background(), "DJ123", "buyer@example.com"); !errors.Is(err, ErrOrderNotPaid) {
+		t.Fatalf("want ErrOrderNotPaid, got %v", err)
+	}
+}
+
+func TestVerifyGuestOrderIssuesOrderScopedGrant(t *testing.T) {
+	gate := &gateStub{order: contract.AccessOrder{Found: true, Status: constants.OrderStatusPaid}}
+	tokens := &tokensStub{}
+	service := newGatedService(t, gatedConfig(true), gate, tokens)
+
+	grant, err := service.VerifyGuestOrder(context.Background(), " DJ20260101120000123456 ", " Buyer@Example.com ")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if tokens.subject != "order:DJ20260101120000123456" {
+		t.Fatalf("unexpected token subject %q", tokens.subject)
+	}
+	if grant.Token != "token:order:DJ20260101120000123456" {
+		t.Fatalf("unexpected grant token %q", grant.Token)
+	}
+	if tokens.lastTTL != accessTTL {
+		t.Fatalf("want access ttl %s, got %s", accessTTL, tokens.lastTTL)
+	}
+	if grant.ExpiresAt.IsZero() {
+		t.Fatalf("expires_at must be set")
+	}
+}
+
+func TestVerifyUserRequiresPaidOrder(t *testing.T) {
+	service := newGatedService(t, gatedConfig(true), &gateStub{userPaid: false}, &tokensStub{})
+
+	if _, err := service.VerifyUser(context.Background(), 7); !errors.Is(err, ErrOrderNotFound) {
+		t.Fatalf("want ErrOrderNotFound, got %v", err)
+	}
+}
+
+func TestVerifyUserIssuesUserScopedGrant(t *testing.T) {
+	gate := &gateStub{userPaid: true}
+	tokens := &tokensStub{}
+	service := newGatedService(t, gatedConfig(true), gate, tokens)
+
+	grant, err := service.VerifyUser(context.Background(), 7)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if tokens.subject != "user:7" || grant.Token != "token:user:7" {
+		t.Fatalf("unexpected grant %+v subject %q", grant, tokens.subject)
+	}
+	if len(gate.statuses) == 0 || !isPaidStatus(gate.statuses[0]) {
+		t.Fatalf("expected paid statuses to be queried, got %v", gate.statuses)
+	}
+}
+
+func TestVerifyReturnsDisabledWhenNotConfigured(t *testing.T) {
+	service := newGatedService(t, configStub{enabled: false}, &gateStub{}, &tokensStub{})
+
+	if _, err := service.VerifyGuestOrder(context.Background(), "DJ123", "buyer@example.com"); !errors.Is(err, ErrDisabled) {
+		t.Fatalf("want ErrDisabled, got %v", err)
+	}
+	if _, err := service.VerifyUser(context.Background(), 7); !errors.Is(err, ErrDisabled) {
+		t.Fatalf("want ErrDisabled, got %v", err)
+	}
+}
+
+func TestAccessRequiredReflectsConfig(t *testing.T) {
+	if !newGatedService(t, gatedConfig(true), &gateStub{}, &tokensStub{}).AccessRequired() {
+		t.Fatalf("want AccessRequired true")
+	}
+	if newGatedService(t, gatedConfig(false), &gateStub{}, &tokensStub{}).AccessRequired() {
+		t.Fatalf("want AccessRequired false")
 	}
 }

@@ -11,7 +11,9 @@ import (
 	accountcheckapp "github.com/dujiao-next/internal/modules/accountcheck/application"
 	accountcheckcontract "github.com/dujiao-next/internal/modules/accountcheck/contract"
 	accountcheckcache "github.com/dujiao-next/internal/modules/accountcheck/infrastructure/cacheadapter"
+	accountcheckorder "github.com/dujiao-next/internal/modules/accountcheck/infrastructure/orderadapter"
 	accountchecksettings "github.com/dujiao-next/internal/modules/accountcheck/infrastructure/settingsupstream"
+	accountchecktoken "github.com/dujiao-next/internal/modules/accountcheck/infrastructure/token"
 	accountcheckupstream "github.com/dujiao-next/internal/modules/accountcheck/infrastructure/upstream"
 	adproxyapp "github.com/dujiao-next/internal/modules/adproxy/application"
 	adproxygateway "github.com/dujiao-next/internal/modules/adproxy/infrastructure/adgateway"
@@ -101,6 +103,8 @@ func (c *Container) initApplicationServices() {
 		accountchecksettings.New(c.SettingService, accountcheckcontract.Endpoint{}, false),
 		accountcheckupstream.New(),
 		accountcheckcache.New(),
+		accountcheckorder.New(c.OrderStore),
+		accountchecktoken.New(c.Config.UserJWT.SecretKey),
 	)
 	if err != nil {
 		logger.Errorw("provider_init_accountcheck_failed", "error", err)

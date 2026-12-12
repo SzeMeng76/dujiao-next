@@ -97,9 +97,10 @@ func registerStorefrontRoutes(
 	}
 
 	// 账号查活：按 IP 限速，避免被当成批量探测入口。
+	accountCheckHandler := accountchecktransport.NewHandler(c.AccountCheckService)
 	accountCheck := public.Group("")
 	accountCheck.Use(middleware.RateLimitMiddleware(redisClient, guestLookupRule, middleware.KeyByIP))
-	accountchecktransport.RegisterPublicRoutes(accountCheck, accountchecktransport.NewHandler(c.AccountCheckService))
+	accountchecktransport.RegisterPublicRoutes(accountCheck, accountCheckHandler)
 
 	// 游客接口
 	guest := storefront.Group("/guest")
@@ -153,6 +154,8 @@ func registerStorefrontRoutes(
 	user.Use(middleware.UserJWTAuthMiddleware(cfg.UserJWT.SecretKey, c.UserStore))
 	{
 		userauthtransport.RegisterUserProfileRoutes(user, userProfileHandler)
+		// 账号查活：已登录用户免填订单号，按名下已支付订单直接验证。
+		accountchecktransport.RegisterUserRoutes(user, accountCheckHandler)
 		auditlogtransport.RegisterUserRoutes(user, userAuditLogHandler)
 		userauthtransport.RegisterUserPasswordRoutes(user, userPasswordHandler)
 		userauthtransport.RegisterUserUpgradeRoutes(user, userUpgradeHandler)

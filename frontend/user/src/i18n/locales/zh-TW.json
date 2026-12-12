@@ -2029,6 +2029,22 @@
   "accountCheck": {
     "title": "帳號查活",
     "subtitle": "批次核驗社群帳號是否仍可使用，只提交公開帳號識別。",
+    "gate": {
+      "checking": "正在校驗存取權限…",
+      "title": "驗證購買記錄",
+      "subtitle": "帳號查活僅對已購買帳號的訂單開放，驗證一次 24 小時內有效。",
+      "orderNo": "訂單號",
+      "orderNoPlaceholder": "例如 DJ20260101120000123456",
+      "email": "下單信箱",
+      "emailPlaceholder": "下單時填寫的信箱",
+      "submit": "驗證並進入",
+      "submitting": "驗證中…",
+      "required": "請填寫訂單號和下單信箱",
+      "failed": "驗證失敗，請稍後重試",
+      "expired": "驗證已過期，請重新驗證",
+      "loggedInHint": "已登入使用者會自動按名下已支付訂單驗證，無需填寫。",
+      "findOrder": "找不到訂單號？去訂單查詢"
+    },
     "guide": {
       "facebook": "支援整行卡密、主頁連結、UID 或使用者名稱；建議優先填 UID 或主頁連結，使用者名稱查詢容易被登入牆攔截。",
       "instagram": "支援整行卡密、{'@'}使用者名稱或主頁連結。",

@@ -27,6 +27,8 @@ type AccountCheckConfig struct {
 	Origin          string `json:"origin"`
 	TimeoutSeconds  int    `json:"timeout_seconds"`
 	CacheTTLSeconds int    `json:"cache_ttl_seconds"`
+	// RequirePurchase 开启后，查活接口只对已支付订单的买家开放（订单号 + 邮箱，或登录用户免填）。
+	RequirePurchase bool `json:"require_purchase"`
 }
 
 // DefaultAccountCheckConfig 返回稳定的账号查活默认设置（默认关闭，避免误配）。
@@ -35,6 +37,7 @@ func DefaultAccountCheckConfig() AccountCheckConfig {
 		Enabled:         false,
 		TimeoutSeconds:  accountCheckTimeoutDefault,
 		CacheTTLSeconds: accountCheckCacheTTLDefault,
+		RequirePurchase: true,
 	}
 }
 
@@ -82,6 +85,9 @@ func DecodeAccountCheckConfig(raw jsonmap.JSON, fallback AccountCheckConfig) Acc
 	if value, ok := raw[constants.SettingFieldAccountCheckOrigin].(string); ok {
 		result.Origin = value
 	}
+	if value, exists := raw[constants.SettingFieldAccountCheckRequirePurchase]; exists {
+		result.RequirePurchase = settingsvalue.ParseBool(value)
+	}
 	if parsed, err := settingsvalue.ParseInt(raw[constants.SettingFieldAccountCheckTimeout]); err == nil {
 		result.TimeoutSeconds = parsed
 	}
@@ -95,11 +101,12 @@ func DecodeAccountCheckConfig(raw jsonmap.JSON, fallback AccountCheckConfig) Acc
 func EncodeAccountCheckConfig(config AccountCheckConfig) jsonmap.JSON {
 	normalized := NormalizeAccountCheckConfig(config)
 	return jsonmap.JSON{
-		constants.SettingFieldAccountCheckEnabled:  normalized.Enabled,
-		constants.SettingFieldAccountCheckEndpoint: normalized.Endpoint,
-		constants.SettingFieldAccountCheckOrigin:   normalized.Origin,
-		constants.SettingFieldAccountCheckTimeout:  normalized.TimeoutSeconds,
-		constants.SettingFieldAccountCheckCacheTTL: normalized.CacheTTLSeconds,
+		constants.SettingFieldAccountCheckEnabled:         normalized.Enabled,
+		constants.SettingFieldAccountCheckEndpoint:        normalized.Endpoint,
+		constants.SettingFieldAccountCheckOrigin:          normalized.Origin,
+		constants.SettingFieldAccountCheckTimeout:         normalized.TimeoutSeconds,
+		constants.SettingFieldAccountCheckCacheTTL:        normalized.CacheTTLSeconds,
+		constants.SettingFieldAccountCheckRequirePurchase: normalized.RequirePurchase,
 	}
 }
 

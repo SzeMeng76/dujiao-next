@@ -2029,6 +2029,22 @@
   "accountCheck": {
     "title": "账号查活",
     "subtitle": "批量核验社交账号是否仍然可用，只提交公开账号标识。",
+    "gate": {
+      "checking": "正在校验访问权限…",
+      "title": "验证购买记录",
+      "subtitle": "账号查活仅对已购买账号的订单开放，验证一次 24 小时内有效。",
+      "orderNo": "订单号",
+      "orderNoPlaceholder": "例如 DJ20260101120000123456",
+      "email": "下单邮箱",
+      "emailPlaceholder": "下单时填写的邮箱",
+      "submit": "验证并进入",
+      "submitting": "验证中…",
+      "required": "请填写订单号和下单邮箱",
+      "failed": "验证失败，请稍后重试",
+      "expired": "验证已过期，请重新验证",
+      "loggedInHint": "已登录用户会自动按名下已支付订单验证，无需填写。",
+      "findOrder": "找不到订单号？去订单查询"
+    },
     "guide": {
       "facebook": "支持整行卡密、主页链接、UID 或用户名；建议优先填 UID 或主页链接，用户名查询容易被登录墙拦截。",
       "instagram": "支持整行卡密、{'@'}用户名或主页链接。",

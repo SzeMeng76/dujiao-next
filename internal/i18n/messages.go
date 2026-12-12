@@ -17,6 +17,9 @@ const (
 var messages = map[string]map[string]string{
 	LocaleZH: {
 		"error.admin_api_token_ip_whitelist":             "IP 白名单最多 100 项，每项须为有效的 IPv4、IPv6 地址或 CIDR",
+		"error.account_check_access_required":            "请先验证已支付订单",
+		"error.account_check_order_not_found":            "订单号或邮箱不匹配",
+		"error.account_check_order_unpaid":               "订单尚未支付或已退款",
 		"error.admin_api_token_ip_forbidden":             "当前来源 IP 不在此 Token 的白名单内",
 		"error.admin_api_token_input":                    "Token 名称须为 1–80 个字符，到期时间须在未来 365 天内",
 		"error.admin_api_token_subaccount":               "API Token 只能绑定非超级管理员子账号",
@@ -437,6 +440,9 @@ var messages = map[string]map[string]string{
 	},
 	LocaleTW: {
 		"error.admin_api_token_ip_whitelist":             "IP 白名單最多 100 項，每項須為有效的 IPv4、IPv6 位址或 CIDR",
+		"error.account_check_access_required":            "請先驗證已支付訂單",
+		"error.account_check_order_not_found":            "訂單號或信箱不匹配",
+		"error.account_check_order_unpaid":               "訂單尚未支付或已退款",
 		"error.admin_api_token_ip_forbidden":             "目前來源 IP 不在此 Token 的白名單內",
 		"error.admin_api_token_input":                    "Token 名稱須為 1–80 個字元，到期時間須在未來 365 天內",
 		"error.admin_api_token_subaccount":               "API Token 只能綁定非超級管理員子帳號",
@@ -857,6 +863,9 @@ var messages = map[string]map[string]string{
 	},
 	LocaleEN: {
 		"error.admin_api_token_ip_whitelist":             "The IP allowlist accepts up to 100 valid IPv4/IPv6 addresses or CIDR ranges",
+		"error.account_check_access_required":            "Verify a paid order before using account checks",
+		"error.account_check_order_not_found":            "Order number or email does not match",
+		"error.account_check_order_unpaid":               "This order is not paid or has been refunded",
 		"error.admin_api_token_ip_forbidden":             "The source IP is not allowed by this token",
 		"error.admin_api_token_input":                    "Token names must contain 1–80 characters and expiry must be within the next 365 days",
 		"error.admin_api_token_subaccount":               "API tokens require a non-super administrator account",

@@ -17,6 +17,74 @@
         </span>
       </header>
 
+      <!-- 访问校验：未通过订单验证时只展示验证卡片 -->
+      <section v-if="access === 'checking'" class="mx-auto flex max-w-xl items-center justify-center py-20 text-sm text-muted-foreground">
+        <span class="mr-2 h-2 w-2 animate-pulse rounded-full bg-primary"></span>
+        {{ t('accountCheck.gate.checking') }}
+      </section>
+
+      <section v-else-if="access === 'locked'" class="mx-auto max-w-xl">
+        <div class="relative">
+          <div class="pointer-events-none absolute -inset-4 rounded-[40px] bg-primary/5 blur-2xl" aria-hidden="true"></div>
+          <div class="relative overflow-hidden rounded-3xl border border-border bg-card p-6 sm:p-8">
+            <div class="flex items-start gap-3">
+              <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                <ShieldCheck class="h-6 w-6" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 class="text-lg font-semibold leading-tight">{{ t('accountCheck.gate.title') }}</h2>
+                <p class="mt-1 text-sm leading-relaxed text-muted-foreground">{{ t('accountCheck.gate.subtitle') }}</p>
+              </div>
+            </div>
+
+            <form class="mt-6 space-y-4" @submit.prevent="submitGate">
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-muted-foreground" for="account-check-order-no">{{ t('accountCheck.gate.orderNo') }}</label>
+                <input
+                  id="account-check-order-no"
+                  v-model="gateOrderNo"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  :placeholder="t('accountCheck.gate.orderNoPlaceholder')"
+                  class="w-full rounded-2xl border border-border bg-background/60 px-4 py-3 font-mono text-[13px] outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary/50"
+                />
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-muted-foreground" for="account-check-email">{{ t('accountCheck.gate.email') }}</label>
+                <input
+                  id="account-check-email"
+                  v-model="gateEmail"
+                  type="email"
+                  autocomplete="email"
+                  :placeholder="t('accountCheck.gate.emailPlaceholder')"
+                  class="w-full rounded-2xl border border-border bg-background/60 px-4 py-3 text-[13px] outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary/50"
+                />
+              </div>
+
+              <button
+                type="submit"
+                class="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                :disabled="gateBusy"
+              >
+                <ShieldCheck class="h-4 w-4" aria-hidden="true" />
+                {{ gateBusy ? t('accountCheck.gate.submitting') : t('accountCheck.gate.submit') }}
+              </button>
+
+              <p v-if="gateError" class="text-xs text-rose-500" role="alert">{{ gateError }}</p>
+            </form>
+
+            <div class="mt-6 rounded-2xl bg-secondary/50 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+              <p>{{ t('accountCheck.gate.loggedInHint') }}</p>
+              <router-link to="/guest/orders" class="mt-1 inline-flex items-center gap-1 text-primary hover:underline">
+                {{ t('accountCheck.gate.findOrder') }}
+              </router-link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <template v-else>
       <!-- 输入台：居中大卡片，检测开始后收起 -->
       <section v-if="phase === 'compose'" class="mx-auto max-w-3xl">
         <div class="relative">
@@ -183,6 +251,7 @@
           </div>
         </div>
       </section>
+      </template>
     </div>
   </div>
 </template>
@@ -190,9 +259,20 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowLeft, Check, Copy, Search, SearchCheck } from 'lucide-vue-next'
+import { ArrowLeft, Check, Copy, Search, SearchCheck, ShieldCheck } from 'lucide-vue-next'
 import AccountPlatformIcon from '../components/AccountPlatformIcon.vue'
-import { accountCheckHealth, checkAccount, type AccountStatus } from '../api/accountCheck'
+import {
+  accountCheckHealth,
+  checkAccount,
+  clearAccessGrant,
+  loadAccessToken,
+  saveAccessGrant,
+  verifyGuestOrder,
+  verifyUserOrders,
+  type AccessGrant,
+  type AccountStatus,
+} from '../api/accountCheck'
+import { useUserAuthStore } from '../stores/userAuth'
 import {
   displayIdentifier,
   identifierFrom,
@@ -258,6 +338,17 @@ const copiedId = ref<string | null>(null)
 const serviceReady = ref<boolean | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 let controller: AbortController | null = null
+
+// 访问校验：购买门槛开启时，先验证订单再进入查活工具。
+const auth = useUserAuthStore()
+type AccessState = 'checking' | 'locked' | 'unlocked'
+const access = ref<AccessState>('checking')
+const accessToken = ref('')
+const requirePurchase = ref(true)
+const gateOrderNo = ref('')
+const gateEmail = ref('')
+const gateBusy = ref(false)
+const gateError = ref('')
 
 const inputText = computed({
   get: () => drafts[platform.value],
@@ -405,8 +496,52 @@ function backToCompose() {
   phase.value = 'compose'
 }
 
+function applyGrant(grant: AccessGrant) {
+  accessToken.value = grant.token
+  saveAccessGrant(grant)
+  access.value = 'unlocked'
+}
+
+function lockAccess(message = '') {
+  clearAccessGrant()
+  accessToken.value = ''
+  access.value = 'locked'
+  gateError.value = message
+}
+
+async function submitGate() {
+  if (gateBusy.value) return
+  const orderNo = gateOrderNo.value.trim()
+  const email = gateEmail.value.trim()
+  if (!orderNo || !email) {
+    gateError.value = t('accountCheck.gate.required')
+    return
+  }
+
+  gateBusy.value = true
+  gateError.value = ''
+  try {
+    const grant = await verifyGuestOrder(orderNo, email)
+    if (!grant?.token) throw new Error(t('accountCheck.gate.failed'))
+    applyGrant(grant)
+  } catch (error) {
+    gateError.value = error instanceof Error ? error.message : t('accountCheck.gate.failed')
+  } finally {
+    gateBusy.value = false
+  }
+}
+
 async function run(retry: boolean) {
   if (running.value) return
+
+  if (requirePurchase.value) {
+    const token = loadAccessToken()
+    if (!token) {
+      lockAccess(t('accountCheck.gate.expired'))
+      return
+    }
+    accessToken.value = token
+  }
 
   if (retry) {
     rows.value = rows.value.map((row) =>
@@ -465,7 +600,7 @@ async function run(retry: boolean) {
       const identifier = group[0]?.identifier
       if (!identifier) continue
       try {
-        const result = await checkAccount(currentPlatform, identifier)
+        const result = await checkAccount(currentPlatform, identifier, accessToken.value)
         for (const row of group) row.result = result
       } catch (error) {
         const message = error instanceof Error ? error.message : t('accountCheck.requestFailed')
@@ -543,6 +678,36 @@ async function copyList() {
 }
 
 onMounted(async () => {
-  serviceReady.value = await accountCheckHealth()
+  const health = await accountCheckHealth()
+  serviceReady.value = health.ready
+  requirePurchase.value = health.requirePurchase
+
+  // 功能未启用或后台关闭了购买门槛时，直接进入工具页，保留原来的离线提示。
+  if (!health.ready || !health.requirePurchase) {
+    access.value = 'unlocked'
+    return
+  }
+
+  const stored = loadAccessToken()
+  if (stored) {
+    accessToken.value = stored
+    access.value = 'unlocked'
+    return
+  }
+
+  // 已登录用户免填订单号，直接按名下已支付订单验证。
+  if (auth.isAuthenticated) {
+    try {
+      const grant = await verifyUserOrders()
+      if (grant?.token) {
+        applyGrant(grant)
+        return
+      }
+    } catch {
+      // 名下没有已支付订单或接口异常时，回落到订单号验证表单。
+    }
+  }
+
+  access.value = 'locked'
 })
 </script>

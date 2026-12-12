@@ -536,12 +536,13 @@ const (
 
 	SettingKeyOrderRiskControlConfig = "order_risk_control_config"
 
-	SettingKeyAccountCheckConfig     = "account_check_config"
-	SettingFieldAccountCheckEnabled  = "enabled"
-	SettingFieldAccountCheckEndpoint = "endpoint"
-	SettingFieldAccountCheckOrigin   = "origin"
-	SettingFieldAccountCheckTimeout  = "timeout_seconds"
-	SettingFieldAccountCheckCacheTTL = "cache_ttl_seconds"
+	SettingKeyAccountCheckConfig            = "account_check_config"
+	SettingFieldAccountCheckEnabled         = "enabled"
+	SettingFieldAccountCheckEndpoint        = "endpoint"
+	SettingFieldAccountCheckOrigin          = "origin"
+	SettingFieldAccountCheckTimeout         = "timeout_seconds"
+	SettingFieldAccountCheckCacheTTL        = "cache_ttl_seconds"
+	SettingFieldAccountCheckRequirePurchase = "require_purchase"
 
 	SettingKeyUpstreamSyncConfig        = "upstream_sync_config"
 	SettingFieldUpstreamSyncIntervalMin = "interval_minutes"

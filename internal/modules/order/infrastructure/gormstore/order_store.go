@@ -422,6 +422,35 @@ func (r *Store) GetByOrderNoScoped(orderNo string, scope ordercontract.TenantSco
 	return &order, nil
 }
 
+// GetGuestOrderByOrderNo 仅按订单号获取游客订单（不校验邮箱/密码）。
+// 仅供调用方已完成限流并自行比对邮箱的场景（如账号查活资格校验）。
+func (r *Store) GetGuestOrderByOrderNo(orderNo string) (*orderdomain.Order, error) {
+	var order orderdomain.Order
+	if err := r.db.
+		Where("order_no = ? AND user_id = 0 AND deleted_at IS NULL", orderNo).
+		First(&order).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &order, nil
+}
+
+// CountOrdersByUserAndStatuses 统计用户名下指定状态的父订单数量。
+func (r *Store) CountOrdersByUserAndStatuses(userID uint, statuses []string) (int64, error) {
+	if userID == 0 || len(statuses) == 0 {
+		return 0, nil
+	}
+	var count int64
+	if err := r.db.Model(&orderdomain.Order{}).
+		Where("user_id = ? AND status IN ? AND parent_id IS NULL AND deleted_at IS NULL", userID, statuses).
+		Count(&count).Error; err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
 // ListChildren 获取子订单列表
 func (r *Store) ListChildren(parentID uint) ([]orderdomain.Order, error) {
 	var orders []orderdomain.Order

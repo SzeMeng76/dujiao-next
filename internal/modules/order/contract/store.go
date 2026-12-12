@@ -37,6 +37,11 @@ type Store interface {
 	GetByOrderNoAndGuestScoped(orderNo, email, password string, scope TenantScope) (*orderdomain.Order, error)
 	GetAnyByOrderNoAndGuestScoped(orderNo, email, password string, scope TenantScope) (*orderdomain.Order, error)
 	GetByOrderNoScoped(orderNo string, scope TenantScope) (*orderdomain.Order, error)
+	// GetGuestOrderByOrderNo 仅按订单号获取游客订单，不校验邮箱/密码。
+	// 仅供已经完成限流、且调用方自行比对邮箱的场景（如账号查活资格校验）。
+	GetGuestOrderByOrderNo(orderNo string) (*orderdomain.Order, error)
+	// CountOrdersByUserAndStatuses 统计用户名下指定状态的父订单数量。
+	CountOrdersByUserAndStatuses(userID uint, statuses []string) (int64, error)
 	ListChildren(parentID uint) ([]orderdomain.Order, error)
 	ListByUser(filter ListFilter) ([]orderdomain.Order, int64, error)
 	StatsByUser(filter ListFilter) (map[string]int64, error)

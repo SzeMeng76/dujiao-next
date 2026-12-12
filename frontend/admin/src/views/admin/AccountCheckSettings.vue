@@ -18,6 +18,7 @@ const form = reactive({
   origin: '',
   timeout_seconds: 15,
   cache_ttl_seconds: 1800,
+  require_purchase: true,
 })
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -32,6 +33,7 @@ function apply(data: Record<string, unknown>) {
   form.origin = String(data.origin ?? '')
   form.timeout_seconds = clampInt(data.timeout_seconds, 3, 60, 15)
   form.cache_ttl_seconds = clampInt(data.cache_ttl_seconds, 0, 86400, 1800)
+  form.require_purchase = data.require_purchase !== false
 }
 
 async function fetchSettings() {
@@ -55,6 +57,7 @@ async function save() {
       origin: form.origin.trim(),
       timeout_seconds: clampInt(form.timeout_seconds, 3, 60, 15),
       cache_ttl_seconds: clampInt(form.cache_ttl_seconds, 0, 86400, 1800),
+      require_purchase: form.require_purchase,
     }
     const response = await adminAPI.updateAccountCheckSettings(payload)
     const returned = response.data?.data
@@ -83,6 +86,14 @@ onMounted(fetchSettings)
         <div>
           <Label for="account-check-enabled" class="text-sm font-medium">{{ t('admin.accountCheckSettings.enabled') }}</Label>
           <p class="text-xs text-muted-foreground">{{ t('admin.accountCheckSettings.enabledHint') }}</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 border-b border-border bg-muted/20 px-6 py-4">
+        <Switch id="account-check-require-purchase" v-model="form.require_purchase" />
+        <div>
+          <Label for="account-check-require-purchase" class="text-sm font-medium">{{ t('admin.accountCheckSettings.requirePurchase') }}</Label>
+          <p class="text-xs text-muted-foreground">{{ t('admin.accountCheckSettings.requirePurchaseHint') }}</p>
         </div>
       </div>
 

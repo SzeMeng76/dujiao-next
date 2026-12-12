@@ -39,9 +39,10 @@ func (r *Reader) Load() (contract.Endpoint, bool, error) {
 	}
 
 	return contract.Endpoint{
-		URL:      config.Endpoint,
-		Origin:   config.Origin,
-		Timeout:  time.Duration(config.TimeoutSeconds) * time.Second,
-		CacheTTL: time.Duration(config.CacheTTLSeconds) * time.Second,
+		URL:             config.Endpoint,
+		Origin:          config.Origin,
+		Timeout:         time.Duration(config.TimeoutSeconds) * time.Second,
+		CacheTTL:        time.Duration(config.CacheTTLSeconds) * time.Second,
+		RequirePurchase: config.RequirePurchase,
 	}, config.Enabled, nil
 }

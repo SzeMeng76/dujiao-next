@@ -2029,6 +2029,22 @@
   "accountCheck": {
     "title": "Account Check",
     "subtitle": "Batch-verify whether social accounts are still active. Only public identifiers are submitted.",
+    "gate": {
+      "checking": "Checking access…",
+      "title": "Verify your purchase",
+      "subtitle": "Account checks are available to customers with a paid order. Verification stays valid for 24 hours.",
+      "orderNo": "Order number",
+      "orderNoPlaceholder": "e.g. DJ20260101120000123456",
+      "email": "Order email",
+      "emailPlaceholder": "The email used when placing the order",
+      "submit": "Verify and continue",
+      "submitting": "Verifying…",
+      "required": "Enter your order number and order email",
+      "failed": "Verification failed, please try again later",
+      "expired": "Verification expired, please verify again",
+      "loggedInHint": "Signed-in users are verified automatically against their paid orders, no need to fill anything in.",
+      "findOrder": "Can't find your order number? Look it up"
+    },
     "guide": {
       "facebook": "Paste a full delivery line, profile link, UID or username. Prefer a UID or profile link — username lookups are often blocked by the login wall.",
       "instagram": "Paste a full delivery line, {'@'}username or profile link.",
