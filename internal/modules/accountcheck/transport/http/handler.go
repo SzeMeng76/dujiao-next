@@ -34,6 +34,7 @@ type checkRequest struct {
 }
 
 // Health GET /api/v1/public/account-check/health
+// ready 只表示后台已启用并填好地址，不保证上游此刻可达。
 func (h *Handler) Health(c *gin.Context) {
 	ready := h != nil && h.service != nil && h.service.Available()
 	response.Success(c, gin.H{"ready": ready})

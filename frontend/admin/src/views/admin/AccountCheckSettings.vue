@@ -89,7 +89,7 @@ onMounted(fetchSettings)
       <div class="space-y-6 p-6" :class="{ 'pointer-events-none opacity-60': loading }">
         <div class="space-y-2">
           <label class="text-xs font-medium text-muted-foreground">{{ t('admin.accountCheckSettings.endpoint') }}</label>
-          <Input v-model="form.endpoint" type="url" placeholder="https://your-service.example/api/check" />
+          <Input v-model="form.endpoint" type="url" placeholder="https://upstream.example/.../api/check" />
           <p class="text-xs text-muted-foreground">{{ t('admin.accountCheckSettings.endpointHint') }}</p>
         </div>
 

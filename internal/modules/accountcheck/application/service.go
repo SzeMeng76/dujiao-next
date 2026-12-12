@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/dujiao-next/internal/logger"
 	"github.com/dujiao-next/internal/modules/accountcheck/contract"
 	"github.com/dujiao-next/internal/modules/accountcheck/domain"
 )
@@ -82,6 +84,12 @@ func (s *Service) Check(ctx context.Context, platform, identifier string) (domai
 	out, checkErr := s.checker.Check(callCtx, endpoint, platform, identifier)
 	if checkErr != nil {
 		// 上游异常降级为"未知"，让前台继续展示，而不是整页报错。
+		// 具体原因写进日志，便于排查配置错误、网络不通或上游变更。
+		logger.Errorw("accountcheck_upstream_failed",
+			"platform", platform,
+			"endpoint_host", endpointHost(endpoint.URL),
+			"error", checkErr,
+		)
 		return domain.Result{Status: domain.StatusUnknown, Detail: degradedDetail, Source: "检测服务"}, nil
 	}
 
@@ -93,13 +101,22 @@ func (s *Service) Check(ctx context.Context, platform, identifier string) (domai
 	return out, nil
 }
 
-// Available 返回当前是否已配置并启用上游，供前台健康检查使用。
+// Available 返回上游是否已启用并填好地址，供前台徽标显示"已配置"。
 func (s *Service) Available() bool {
 	endpoint, enabled, err := s.config.Load()
 	if err != nil {
+		logger.Errorw("accountcheck_config_load_failed", "error", err)
 		return false
 	}
 	return enabled && endpoint.URL != ""
+}
+
+func endpointHost(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return parsed.Host
 }
 
 func validIdentifier(value string) bool {
