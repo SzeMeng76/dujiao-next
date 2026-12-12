@@ -2090,6 +2090,10 @@
     "columnIdentifier": "帳號識別",
     "columnStatus": "結果",
     "columnSource": "來源",
-    "columnDetail": "依據"
+    "columnDetail": "依據",
+    "backToEdit": "返回修改",
+    "lanePending": "偵測中",
+    "laneEmpty": "暫無",
+    "copyIdentifier": "複製帳號識別"
   }
 }

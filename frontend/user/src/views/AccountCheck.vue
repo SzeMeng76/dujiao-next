@@ -1,7 +1,7 @@
 <template>
-  <div class="min-h-screen bg-background pb-16 pt-24 text-foreground">
+  <div class="min-h-screen bg-background pb-20 pt-24 text-foreground">
     <div class="container mx-auto max-w-6xl px-4">
-      <header class="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <header class="mb-8 flex flex-wrap items-start justify-between gap-4">
         <div class="flex items-center gap-3">
           <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
             <SearchCheck class="h-6 w-6" aria-hidden="true" />
@@ -11,184 +11,178 @@
             <p class="mt-1 text-sm text-muted-foreground">{{ t('accountCheck.subtitle') }}</p>
           </div>
         </div>
-        <span
-          class="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground"
-          role="status"
-        >
+        <span class="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground" role="status">
           <span class="h-1.5 w-1.5 rounded-full" :class="serviceDotClass"></span>
           {{ serviceLabel }}
         </span>
       </header>
 
-      <div class="mb-6 flex snap-x gap-2 overflow-x-auto pb-2">
-        <button
-          v-for="item in platformList"
-          :key="item.key"
-          type="button"
-          :disabled="running"
-          class="snap-start shrink-0 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-60"
-          :class="platform === item.key
-            ? 'border-primary/40 bg-primary/10 text-primary'
-            : 'border-border bg-card text-muted-foreground hover:border-primary/30 hover:text-foreground'"
-          @click="selectPlatform(item.key)"
-        >
-          {{ item.label }}
-        </button>
-      </div>
+      <!-- 输入台：居中大卡片，检测开始后收起 -->
+      <section v-if="phase === 'compose'" class="mx-auto max-w-3xl">
+        <div class="relative">
+          <div class="pointer-events-none absolute -inset-4 rounded-[40px] bg-primary/5 blur-2xl" aria-hidden="true"></div>
+          <div class="relative rounded-3xl border border-border bg-card p-5 sm:p-6">
+            <div class="flex flex-wrap gap-1.5 rounded-2xl bg-secondary/60 p-1.5">
+              <button
+                v-for="item in platformList"
+                :key="item.key"
+                type="button"
+                class="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-[13px] font-medium transition-colors"
+                :class="platform === item.key
+                  ? 'bg-card text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'"
+                @click="selectPlatform(item.key)"
+              >
+                <AccountPlatformIcon :platform="item.key" />
+                {{ item.label }}
+              </button>
+            </div>
 
-      <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-        <section class="rounded-2xl border border-border bg-card p-5">
-          <div class="flex items-center justify-between gap-3">
-            <h2 class="text-base font-semibold">{{ t('accountCheck.inputTitle', { platform: platformLabel }) }}</h2>
-            <span class="shrink-0 text-xs tabular-nums text-muted-foreground">
-              {{ t('accountCheck.rowCount', { n: lineCount, max: maxRows }) }}
-            </span>
+            <p class="mt-3 text-[13px] leading-relaxed text-muted-foreground">{{ platformGuide }}</p>
+
+            <textarea
+              v-model="inputText"
+              spellcheck="false"
+              autocapitalize="off"
+              autocomplete="off"
+              :placeholder="t('accountCheck.placeholder')"
+              class="mt-3 h-56 w-full resize-y rounded-2xl border border-border bg-background/60 p-4 font-mono text-[13px] leading-relaxed outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary/50"
+            ></textarea>
+
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              <span>{{ recognizedLabel }}</span>
+              <div class="flex items-center gap-3">
+                <button type="button" class="hover:text-foreground" @click="fillSample">{{ t('accountCheck.fillSample') }}</button>
+                <button type="button" class="hover:text-foreground" @click="fileInput?.click()">{{ t('accountCheck.importFile') }}</button>
+                <button type="button" class="hover:text-foreground disabled:opacity-50" :disabled="!inputText" @click="clearInput">{{ t('accountCheck.clear') }}</button>
+              </div>
+              <input ref="fileInput" type="file" accept=".txt,.json,text/plain,application/json" class="hidden" @change="onImport" />
+            </div>
+
+            <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
+              <p class="text-xs text-muted-foreground">{{ t('accountCheck.privacy') }}</p>
+              <button
+                type="button"
+                class="inline-flex items-center gap-2 rounded-2xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                :disabled="!canRun"
+                @click="run(false)"
+              >
+                <Search class="h-4 w-4" aria-hidden="true" />
+                {{ t('accountCheck.run') }}
+              </button>
+            </div>
+
+            <p v-if="feedback" class="mt-3 text-xs text-rose-500" role="alert">{{ feedback }}</p>
           </div>
-          <p class="mt-1 text-[13px] leading-relaxed text-muted-foreground">{{ platformGuide }}</p>
+        </div>
+      </section>
 
-          <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
-            <button type="button" class="text-primary hover:underline disabled:opacity-50" :disabled="running" @click="fillSample">
-              {{ t('accountCheck.fillSample') }}
-            </button>
-            <button type="button" class="text-primary hover:underline disabled:opacity-50" :disabled="running" @click="fileInput?.click()">
-              {{ t('accountCheck.importFile') }}
-            </button>
-            <button
-              type="button"
-              class="ml-auto text-muted-foreground hover:text-foreground disabled:opacity-50"
-              :disabled="running || !inputText"
-              @click="clearInput"
-            >
-              {{ t('accountCheck.clear') }}
-            </button>
-            <input ref="fileInput" type="file" accept=".txt,.json,text/plain,application/json" class="hidden" @change="onImport" />
-          </div>
-
-          <textarea
-            v-model="inputText"
+      <!-- 结果看板：按状态分流成三列，检测中多一列"进行中" -->
+      <section v-else>
+        <div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
             :disabled="running"
-            spellcheck="false"
-            autocapitalize="off"
-            autocomplete="off"
-            :placeholder="t('accountCheck.placeholder')"
-            class="mt-3 h-64 w-full resize-y rounded-xl border border-border bg-background/60 p-3 font-mono text-[13px] leading-relaxed outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary/50"
-          ></textarea>
+            @click="backToCompose"
+          >
+            <ArrowLeft class="h-4 w-4" aria-hidden="true" />
+            {{ t('accountCheck.backToEdit') }}
+          </button>
+          <span class="text-sm font-semibold">{{ platformLabel }}</span>
+          <span class="text-xs tabular-nums text-muted-foreground">{{ runStateLabel }} · {{ done }} / {{ rows.length }}</span>
 
-          <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>{{ recognizedLabel }}</span>
-            <span>{{ t('accountCheck.privacy') }}</span>
-          </div>
-
-          <div class="mt-4 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              class="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-              :disabled="running || !canRun"
-              @click="run(false)"
-            >
-              <Loader2 v-if="running" class="h-4 w-4 animate-spin" aria-hidden="true" />
-              <Search v-else class="h-4 w-4" aria-hidden="true" />
-              {{ running ? t('accountCheck.running') : t('accountCheck.run') }}
-            </button>
-            <button
-              v-if="running"
-              type="button"
-              class="rounded-xl border border-border px-4 py-2.5 text-sm hover:bg-secondary"
-              @click="cancel"
-            >
+          <div class="ml-auto flex flex-wrap items-center gap-2">
+            <button v-if="running" type="button" class="rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-secondary" @click="cancel">
               {{ t('accountCheck.cancel') }}
             </button>
             <button
-              v-if="!running && hasUnknown"
+              v-else-if="hasUnknown"
               type="button"
-              class="rounded-xl border border-border px-4 py-2.5 text-sm hover:bg-secondary"
+              class="rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-secondary"
               @click="run(true)"
             >
               {{ t('accountCheck.retry') }}
             </button>
-          </div>
-
-          <p v-if="feedback" class="mt-2 text-xs text-rose-500" role="alert">{{ feedback }}</p>
-        </section>
-
-        <section class="flex flex-col rounded-2xl border border-border bg-card p-5">
-          <div class="flex items-center justify-between gap-3">
-            <h2 class="text-base font-semibold">{{ t('accountCheck.resultTitle') }}</h2>
             <button
               type="button"
-              class="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
-              :disabled="running || !visibleRows.length"
+              class="rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-secondary disabled:opacity-40"
+              :disabled="!rows.length"
               @click="exportTxt"
             >
               {{ t('accountCheck.export') }}
             </button>
-          </div>
-
-          <div class="mt-3 flex items-center justify-between text-[13px] text-muted-foreground">
-            <span>{{ runStateLabel }}</span>
-            <span class="tabular-nums">{{ done }} / {{ rows.length }}</span>
-          </div>
-          <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
-            <div class="h-full rounded-full bg-primary transition-all duration-300" :style="{ width: progressPct + '%' }"></div>
-          </div>
-
-          <div class="mt-3 flex flex-wrap gap-1.5" role="group" :aria-label="t('accountCheck.filterLabel')">
-            <button
-              v-for="item in filters"
-              :key="item.key"
-              type="button"
-              class="rounded-full border px-3 py-1 text-xs transition-colors"
-              :class="filter === item.key
-                ? 'border-primary/40 bg-primary/10 text-primary'
-                : 'border-border text-muted-foreground hover:text-foreground'"
-              @click="filter = item.key"
-            >
-              {{ item.label }} <span class="tabular-nums">{{ item.count }}</span>
-            </button>
-          </div>
-
-          <div class="mt-3 min-h-[260px] flex-1 space-y-1.5 overflow-y-auto pr-1">
-            <div
-              v-for="row in visibleRows"
-              :key="row.index"
-              class="flex items-start gap-3 rounded-xl bg-secondary/50 px-3 py-2.5"
-            >
-              <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" :class="statusDotClass(row.result.status)"></span>
-              <div class="min-w-0 flex-1">
-                <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <span class="truncate font-mono text-[13px]">{{ displayIdentifier(row.identifier) || t('accountCheck.line', { n: row.index }) }}</span>
-                  <span v-if="row.type" class="text-[11px] text-muted-foreground">{{ row.type }}</span>
-                </div>
-                <p class="mt-0.5 text-[12px] leading-relaxed text-muted-foreground">
-                  {{ row.result.detail || t('accountCheck.pendingHint') }}
-                  <span v-if="row.result.source"> · {{ row.result.source }}</span>
-                </p>
-              </div>
-              <span class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium" :class="statusPillClass(row.result.status)">
-                {{ statusLabel(row.result.status) }}
-              </span>
-            </div>
-
-            <div v-if="!visibleRows.length" class="flex h-full flex-col items-center justify-center py-16 text-center">
-              <Inbox class="h-10 w-10 text-muted-foreground/50" :stroke-width="1.5" aria-hidden="true" />
-              <p class="mt-3 text-sm font-medium">{{ rows.length ? t('accountCheck.filteredEmpty') : t('accountCheck.emptyTitle') }}</p>
-              <p class="mt-1 text-xs text-muted-foreground">{{ rows.length ? t('accountCheck.filteredHint') : t('accountCheck.emptyHint') }}</p>
-            </div>
-          </div>
-
-          <div class="mt-3 flex items-center justify-between gap-3 border-t border-border pt-3 text-xs text-muted-foreground">
-            <span>{{ t('accountCheck.shown', { n: visibleRows.length }) }}</span>
             <button
               type="button"
-              class="hover:text-foreground disabled:opacity-50"
-              :disabled="!visibleRows.length"
+              class="rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-secondary disabled:opacity-40"
+              :disabled="!rows.length"
               @click="copyList"
             >
-              {{ copied ? t('accountCheck.copied', { n: visibleRows.length }) : t('accountCheck.copy') }}
+              {{ copiedAll ? t('accountCheck.copied', { n: rows.length }) : t('accountCheck.copy') }}
             </button>
           </div>
-        </section>
-      </div>
+        </div>
+
+        <div class="mb-5 h-1.5 overflow-hidden rounded-full bg-secondary">
+          <div class="h-full rounded-full bg-primary transition-all duration-300" :style="{ width: progressPct + '%' }"></div>
+        </div>
+
+        <div class="grid gap-4 sm:grid-cols-2" :class="running ? 'xl:grid-cols-4' : 'xl:grid-cols-3'">
+          <div
+            v-for="lane in lanes"
+            :key="lane.key"
+            class="flex min-h-[220px] flex-col rounded-2xl border border-border bg-secondary/30 p-3"
+          >
+            <div class="mb-2 flex items-center justify-between px-1">
+              <div class="flex items-center gap-2 text-sm font-medium">
+                <span class="h-2 w-2 rounded-full" :class="lane.dot"></span>
+                {{ lane.label }}
+              </div>
+              <span class="text-xs tabular-nums text-muted-foreground">{{ lane.items.length }}</span>
+            </div>
+
+            <div class="flex-1 space-y-2">
+              <article
+                v-for="row in lane.items"
+                :key="row.index"
+                class="group rounded-xl border border-border bg-card p-3"
+                :class="lane.rail"
+              >
+                <div class="flex items-start gap-2">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-baseline gap-2">
+                      <span class="truncate font-mono text-[13px]">
+                        {{ displayIdentifier(row.identifier) || t('accountCheck.line', { n: row.index }) }}
+                      </span>
+                      <span v-if="row.type" class="shrink-0 text-[10px] uppercase tracking-wide text-muted-foreground">
+                        {{ row.type }}
+                      </span>
+                    </div>
+                    <p class="mt-1 text-[12px] leading-relaxed text-muted-foreground">
+                      {{ row.result.detail || t('accountCheck.pendingHint') }}
+                      <span v-if="row.result.source"> · {{ row.result.source }}</span>
+                    </p>
+                  </div>
+                  <button
+                    v-if="row.identifier"
+                    type="button"
+                    class="shrink-0 rounded-md p-1 text-muted-foreground opacity-0 transition hover:bg-secondary hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                    :title="t('accountCheck.copyIdentifier')"
+                    @click="copyOne(row.identifier)"
+                  >
+                    <Check v-if="copiedId === row.identifier" class="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
+                    <Copy v-else class="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </article>
+
+              <p v-if="!lane.items.length" class="px-1 py-10 text-center text-xs text-muted-foreground">
+                {{ t('accountCheck.laneEmpty') }}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 </template>
@@ -196,7 +190,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Inbox, Loader2, Search, SearchCheck } from 'lucide-vue-next'
+import { ArrowLeft, Check, Copy, Search, SearchCheck } from 'lucide-vue-next'
+import AccountPlatformIcon from '../components/AccountPlatformIcon.vue'
 import { accountCheckHealth, checkAccount, type AccountStatus } from '../api/accountCheck'
 import {
   displayIdentifier,
@@ -206,7 +201,6 @@ import {
 } from '../utils/accountIdentifiers'
 
 type RowStatus = AccountStatus | 'pending'
-type FilterKey = 'all' | AccountStatus
 type RunState = 'idle' | 'running' | 'done' | 'cancelled'
 
 interface Row {
@@ -214,6 +208,14 @@ interface Row {
   identifier: string | null
   type: string
   result: { status: RowStatus; detail: string; source: string }
+}
+
+interface Lane {
+  key: string
+  label: string
+  dot: string
+  rail: string
+  items: Row[]
 }
 
 const { t } = useI18n()
@@ -238,6 +240,7 @@ const samples: Record<AccountPlatform, string> = {
 }
 
 const platform = ref<AccountPlatform>('x')
+const phase = ref<'compose' | 'results'>('compose')
 const drafts = reactive<Record<AccountPlatform, string>>({
   facebook: '',
   instagram: '',
@@ -248,10 +251,10 @@ const drafts = reactive<Record<AccountPlatform, string>>({
 })
 const rows = ref<Row[]>([])
 const running = ref(false)
-const filter = ref<FilterKey>('all')
 const runState = ref<RunState>('idle')
 const feedback = ref('')
-const copied = ref(false)
+const copiedAll = ref(false)
+const copiedId = ref<string | null>(null)
 const serviceReady = ref<boolean | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 let controller: AbortController | null = null
@@ -283,29 +286,50 @@ const recognizedLabel = computed(() =>
       : '',
 )
 
-const counts = computed<Record<FilterKey, number>>(() => {
-  const result: Record<FilterKey, number> = { all: rows.value.length, found: 0, suspended: 0, unknown: 0 }
-  for (const row of rows.value) {
-    if (row.result.status !== 'pending') result[row.result.status] += 1
-  }
-  return result
-})
-
 const done = computed(() => rows.value.filter((row) => row.result.status !== 'pending').length)
 const progressPct = computed(() =>
   rows.value.length ? Math.round((done.value / rows.value.length) * 100) : 0,
 )
 const hasUnknown = computed(() => rows.value.some((row) => row.result.status === 'unknown'))
-const visibleRows = computed(() =>
-  filter.value === 'all' ? rows.value : rows.value.filter((row) => row.result.status === filter.value),
-)
 
-const filters = computed(() => [
-  { key: 'all' as FilterKey, label: t('accountCheck.filter.all'), count: counts.value.all },
-  { key: 'found' as FilterKey, label: t('accountCheck.filter.found'), count: counts.value.found },
-  { key: 'suspended' as FilterKey, label: t('accountCheck.filter.suspended'), count: counts.value.suspended },
-  { key: 'unknown' as FilterKey, label: t('accountCheck.filter.unknown'), count: counts.value.unknown },
-])
+const pendingRows = computed(() => rows.value.filter((row) => row.result.status === 'pending'))
+
+const lanes = computed<Lane[]>(() => {
+  const list: Lane[] = []
+  if (running.value) {
+    list.push({
+      key: 'pending',
+      label: t('accountCheck.lanePending'),
+      dot: 'bg-muted-foreground/50 animate-pulse',
+      rail: 'border-l-2 border-l-muted-foreground/20',
+      items: pendingRows.value,
+    })
+  }
+  list.push(
+    {
+      key: 'found',
+      label: t('accountCheck.status.found'),
+      dot: 'bg-emerald-500',
+      rail: 'border-l-2 border-l-emerald-500/60',
+      items: rows.value.filter((row) => row.result.status === 'found'),
+    },
+    {
+      key: 'suspended',
+      label: t('accountCheck.status.suspended'),
+      dot: 'bg-rose-500',
+      rail: 'border-l-2 border-l-rose-500/60',
+      items: rows.value.filter((row) => row.result.status === 'suspended'),
+    },
+    {
+      key: 'unknown',
+      label: t('accountCheck.status.unknown'),
+      dot: 'bg-amber-500',
+      rail: 'border-l-2 border-l-amber-500/60',
+      items: rows.value.filter((row) => row.result.status === 'unknown'),
+    },
+  )
+  return list
+})
 
 const runStateLabel = computed(() => {
   if (runState.value === 'running') return t('accountCheck.running')
@@ -328,25 +352,10 @@ function statusLabel(status: RowStatus): string {
   return t(`accountCheck.status.${status}`)
 }
 
-function statusDotClass(status: RowStatus): string {
-  if (status === 'found') return 'bg-emerald-500'
-  if (status === 'suspended') return 'bg-rose-500'
-  if (status === 'unknown') return 'bg-amber-500'
-  return 'bg-muted-foreground/40 animate-pulse'
-}
-
-function statusPillClass(status: RowStatus): string {
-  if (status === 'found') return 'bg-emerald-500/10 text-emerald-500'
-  if (status === 'suspended') return 'bg-rose-500/10 text-rose-500'
-  if (status === 'unknown') return 'bg-amber-500/10 text-amber-500'
-  return 'bg-secondary text-muted-foreground'
-}
-
 function selectPlatform(key: AccountPlatform) {
   if (running.value || platform.value === key) return
   platform.value = key
   rows.value = []
-  filter.value = 'all'
   runState.value = 'idle'
   feedback.value = ''
 }
@@ -384,12 +393,16 @@ async function onImport(event: Event) {
 function clearInput() {
   drafts[platform.value] = ''
   rows.value = []
-  filter.value = 'all'
   runState.value = 'idle'
 }
 
 function cancel() {
   controller?.abort()
+}
+
+function backToCompose() {
+  if (running.value) return
+  phase.value = 'compose'
 }
 
 async function run(retry: boolean) {
@@ -401,7 +414,6 @@ async function run(retry: boolean) {
         ? { ...row, result: { status: 'pending', detail: '', source: '' } }
         : row,
     )
-    filter.value = 'all'
   } else {
     const lines = lineList.value
     if (!lines.length || lines.length > maxRows) return
@@ -420,8 +432,9 @@ async function run(retry: boolean) {
             },
       }
     })
-    filter.value = 'all'
   }
+
+  phase.value = 'results'
 
   const groups = new Map<string, Row[]>()
   for (const row of rows.value) {
@@ -479,8 +492,20 @@ async function run(retry: boolean) {
   controller = null
 }
 
+async function copyOne(identifier: string) {
+  try {
+    await navigator.clipboard.writeText(displayIdentifier(identifier))
+    copiedId.value = identifier
+    setTimeout(() => {
+      if (copiedId.value === identifier) copiedId.value = null
+    }, 1500)
+  } catch {
+    feedback.value = t('accountCheck.copyFailed')
+  }
+}
+
 function exportTxt() {
-  const list = visibleRows.value
+  const list = rows.value
   if (!list.length) return
   const header = [
     t('accountCheck.columnIdentifier'),
@@ -506,12 +531,12 @@ function exportTxt() {
 }
 
 async function copyList() {
-  const values = visibleRows.value.map((row) => displayIdentifier(row.identifier)).filter(Boolean)
+  const values = rows.value.map((row) => displayIdentifier(row.identifier)).filter(Boolean)
   if (!values.length) return
   try {
     await navigator.clipboard.writeText(values.join('\n'))
-    copied.value = true
-    setTimeout(() => (copied.value = false), 1500)
+    copiedAll.value = true
+    setTimeout(() => (copiedAll.value = false), 1500)
   } catch {
     feedback.value = t('accountCheck.copyFailed')
   }

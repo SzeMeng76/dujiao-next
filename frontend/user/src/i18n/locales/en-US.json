@@ -2090,6 +2090,10 @@
     "columnIdentifier": "Identifier",
     "columnStatus": "Result",
     "columnSource": "Source",
-    "columnDetail": "Detail"
+    "columnDetail": "Detail",
+    "backToEdit": "Back to edit",
+    "lanePending": "In progress",
+    "laneEmpty": "Empty",
+    "copyIdentifier": "Copy identifier"
   }
 }

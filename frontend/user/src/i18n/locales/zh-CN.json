@@ -2090,6 +2090,10 @@
     "columnIdentifier": "账号标识",
     "columnStatus": "结果",
     "columnSource": "来源",
-    "columnDetail": "依据"
+    "columnDetail": "依据",
+    "backToEdit": "返回修改",
+    "lanePending": "检测中",
+    "laneEmpty": "暂无",
+    "copyIdentifier": "复制账号标识"
   }
 }
