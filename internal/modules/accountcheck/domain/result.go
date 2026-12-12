@@ -31,6 +31,7 @@ var allowedPlatforms = map[string]struct{}{
 	"gmail":     {},
 	"threads":   {},
 	"tiktok":    {},
+	"github":    {},
 }
 
 // ValidPlatform 判断平台是否在白名单内。

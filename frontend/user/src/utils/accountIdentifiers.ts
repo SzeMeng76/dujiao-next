@@ -6,7 +6,7 @@
  * 也不会发给后端。解析失败时返回 issue，由页面提示用户手动标注。
  */
 
-export type AccountPlatform = 'facebook' | 'instagram' | 'x' | 'gmail' | 'threads' | 'tiktok'
+export type AccountPlatform = 'facebook' | 'instagram' | 'x' | 'gmail' | 'threads' | 'tiktok' | 'github'
 
 export interface IdentifierMatch {
     identifier: string
@@ -55,6 +55,13 @@ const rules: Record<Exclude<AccountPlatform, 'gmail'>, PlatformRule> = {
         name: /^[a-z\d_](?:[a-z\d_.]{0,22}[a-z\d_])?$/i,
         labels: '用户名|账号|用户|user(?:[ _-]?name)?|handle|unique[ _-]?id|tiktok|抖音(?:号)?',
         reserved: ['explore', 'login', 'tag', 'music', 'discover', 'about'],
+    },
+    github: {
+        hosts: ['github.com'],
+        // GitHub 用户名：字母数字和连字符，不能以下划线开头或结尾，最长 39。
+        name: /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i,
+        labels: '用户名|账号|用户|user(?:[ _-]?name)?|handle|login|github',
+        reserved: ['login', 'signup', 'features', 'pricing', 'marketplace', 'explore', 'topics', 'settings', 'orgs', 'sponsors', 'about', 'contact', 'collections', 'trending', 'notifications', 'new', 'issues', 'pulls', 'search'],
     },
 }
 

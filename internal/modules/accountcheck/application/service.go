@@ -56,15 +56,17 @@ var paidOrderStatuses = []string{
 type Service struct {
 	config  contract.ConfigReader
 	checker contract.Checker
+	local   contract.LocalChecker
 	cache   contract.Cache
 	gate    contract.OrderGate
 	tokens  contract.AccessTokens
 }
 
-// NewService 创建账号查活服务。
+// NewService 创建账号查活服务。local 可以为 nil，表示没有本地公开数据探测。
 func NewService(
 	config contract.ConfigReader,
 	checker contract.Checker,
+	local contract.LocalChecker,
 	cacheStore contract.Cache,
 	gate contract.OrderGate,
 	tokens contract.AccessTokens,
@@ -72,7 +74,7 @@ func NewService(
 	if config == nil || checker == nil || cacheStore == nil || gate == nil || tokens == nil {
 		return nil, errors.New("accountcheck: required dependency is nil")
 	}
-	return &Service{config: config, checker: checker, cache: cacheStore, gate: gate, tokens: tokens}, nil
+	return &Service{config: config, checker: checker, local: local, cache: cacheStore, gate: gate, tokens: tokens}, nil
 }
 
 // Check 查询单个账号标识。上游故障降级为 unknown，不向前台抛错。
@@ -91,7 +93,7 @@ func (s *Service) Check(ctx context.Context, platform, identifier, accessToken s
 	if err != nil {
 		return domain.Result{}, fmt.Errorf("accountcheck: load config: %w", err)
 	}
-	if !enabled || endpoint.URL == "" {
+	if !enabled {
 		return domain.Result{}, ErrDisabled
 	}
 	if endpoint.RequirePurchase {
@@ -115,6 +117,23 @@ func (s *Service) Check(ctx context.Context, platform, identifier, accessToken s
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	// GitHub 等使用公开接口的平台不走上游，直接本地探测。
+	// 这样即使上游未配置，这些平台也能单独工作。
+	if s.local != nil {
+		if out, handled, localErr := s.local.Check(callCtx, platform, identifier); handled {
+			if localErr != nil {
+				logger.Errorw("accountcheck_local_probe_failed", "platform", platform, "error", localErr)
+				return domain.Result{Status: domain.StatusUnknown, Detail: degradedDetail, Source: "检测服务"}, nil
+			}
+			s.cacheResult(ctx, key, out, endpoint.CacheTTL)
+			return out, nil
+		}
+	}
+
+	if endpoint.URL == "" {
+		return domain.Result{}, ErrDisabled
+	}
+
 	out, checkErr := s.checker.Check(callCtx, endpoint, platform, identifier)
 	if checkErr != nil {
 		// 上游异常降级为"未知"，让前台继续展示，而不是整页报错。
@@ -127,12 +146,17 @@ func (s *Service) Check(ctx context.Context, platform, identifier, accessToken s
 		return domain.Result{Status: domain.StatusUnknown, Detail: degradedDetail, Source: "检测服务"}, nil
 	}
 
-	if endpoint.CacheTTL > 0 {
-		if data, marshalErr := json.Marshal(out); marshalErr == nil {
-			_ = s.cache.SetString(ctx, key, string(data), endpoint.CacheTTL)
-		}
-	}
+	s.cacheResult(ctx, key, out, endpoint.CacheTTL)
 	return out, nil
+}
+
+func (s *Service) cacheResult(ctx context.Context, key string, out domain.Result, ttl time.Duration) {
+	if ttl <= 0 {
+		return
+	}
+	if data, err := json.Marshal(out); err == nil {
+		_ = s.cache.SetString(ctx, key, string(data), ttl)
+	}
 }
 
 // AccessRequired 返回当前是否要求先验证已支付订单。

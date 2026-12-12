@@ -36,6 +36,20 @@ func (s *checkerStub) Check(_ context.Context, _ contract.Endpoint, platform, id
 	return s.result, s.err
 }
 
+type localStub struct {
+	handled bool
+	result  domain.Result
+	err     error
+	calls   int
+	last    string
+}
+
+func (s *localStub) Check(_ context.Context, platform, identifier string) (domain.Result, bool, error) {
+	s.calls++
+	s.last = platform + ":" + identifier
+	return s.result, s.handled, s.err
+}
+
 type cacheStub struct {
 	value   string
 	sets    int
@@ -91,7 +105,12 @@ func (s *tokensStub) Verify(string) (string, bool) {
 
 func newTestService(t *testing.T, config contract.ConfigReader, checker contract.Checker, cacheStore contract.Cache) *Service {
 	t.Helper()
-	service, err := NewService(config, checker, cacheStore, &gateStub{}, &tokensStub{verifyOK: true})
+	return newTestServiceWithLocal(t, config, checker, &localStub{}, cacheStore)
+}
+
+func newTestServiceWithLocal(t *testing.T, config contract.ConfigReader, checker contract.Checker, local contract.LocalChecker, cacheStore contract.Cache) *Service {
+	t.Helper()
+	service, err := NewService(config, checker, local, cacheStore, &gateStub{}, &tokensStub{verifyOK: true})
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}
@@ -100,7 +119,7 @@ func newTestService(t *testing.T, config contract.ConfigReader, checker contract
 
 func newGatedService(t *testing.T, config contract.ConfigReader, gate contract.OrderGate, tokens contract.AccessTokens) *Service {
 	t.Helper()
-	service, err := NewService(config, &checkerStub{}, &cacheStub{}, gate, tokens)
+	service, err := NewService(config, &checkerStub{}, &localStub{}, &cacheStub{}, gate, tokens)
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}
@@ -196,6 +215,52 @@ func TestCheckDegradesWhenUpstreamFails(t *testing.T) {
 	}
 }
 
+func TestCheckUsesLocalProbeWithoutUpstream(t *testing.T) {
+	local := &localStub{handled: true, result: domain.Result{Status: domain.StatusFound, Detail: "GitHub 账号存在", Source: "GitHub API"}}
+	checker := &checkerStub{}
+	service := newTestServiceWithLocal(t, configStub{enabled: true}, checker, local, &cacheStub{})
+
+	result, err := service.Check(context.Background(), "github", "szemeng76", "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Status != domain.StatusFound || result.Source != "GitHub API" {
+		t.Fatalf("unexpected result %+v", result)
+	}
+	if checker.calls != 0 {
+		t.Fatalf("upstream must not be called for local platforms, got %d calls", checker.calls)
+	}
+	if local.last != "github:szemeng76" {
+		t.Fatalf("unexpected local target %q", local.last)
+	}
+}
+
+func TestCheckFallsBackToUpstreamWhenLocalNotHandled(t *testing.T) {
+	local := &localStub{handled: false}
+	checker := &checkerStub{result: domain.Result{Status: domain.StatusFound, Detail: "ok", Source: "upstream"}}
+	service := newTestServiceWithLocal(t, enabledConfig(), checker, local, &cacheStub{})
+
+	if _, err := service.Check(context.Background(), "x", "developer", ""); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if checker.calls != 1 {
+		t.Fatalf("upstream want 1 call, got %d", checker.calls)
+	}
+}
+
+func TestCheckDegradesWhenLocalProbeFails(t *testing.T) {
+	local := &localStub{handled: true, err: errors.New("network down")}
+	service := newTestServiceWithLocal(t, configStub{enabled: true}, &checkerStub{}, local, &cacheStub{})
+
+	result, err := service.Check(context.Background(), "github", "szemeng76", "")
+	if err != nil {
+		t.Fatalf("local probe failure must not surface as error, got %v", err)
+	}
+	if result.Status != domain.StatusUnknown {
+		t.Fatalf("want unknown, got %q", result.Status)
+	}
+}
+
 func TestCheckPassesNormalizedTargetAndCaches(t *testing.T) {
 	checker := &checkerStub{result: domain.Result{Status: domain.StatusFound, Detail: "ok", Source: "upstream"}}
 	cache := &cacheStub{}
@@ -236,7 +301,7 @@ func TestCheckRequiresAccessTokenWhenPurchaseGateEnabled(t *testing.T) {
 
 func TestCheckAllowsVerifiedAccessToken(t *testing.T) {
 	checker := &checkerStub{result: domain.Result{Status: domain.StatusFound}}
-	service, err := NewService(gatedConfig(true), checker, &cacheStub{}, &gateStub{}, &tokensStub{verifyOK: true})
+	service, err := NewService(gatedConfig(true), checker, &localStub{}, &cacheStub{}, &gateStub{}, &tokensStub{verifyOK: true})
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}

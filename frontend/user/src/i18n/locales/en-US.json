@@ -2051,7 +2051,8 @@
       "x": "Paste an {'@'}username, profile link, UID or user_id.",
       "gmail": "Detects the primary Gmail address. Recovery and backup addresses are skipped.",
       "threads": "Paste an {'@'}username or profile link.",
-      "tiktok": "Paste an {'@'}username, unique_id or profile link."
+      "tiktok": "Paste an {'@'}username, unique_id or profile link.",
+      "github": "Paste a username, profile link or a full delivery line. Only public data is checked — no credentials involved."
     },
     "inputTitle": "{platform} input",
     "placeholder": "One per line: account, profile link or a full delivery block",

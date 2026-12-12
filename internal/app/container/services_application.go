@@ -11,6 +11,7 @@ import (
 	accountcheckapp "github.com/dujiao-next/internal/modules/accountcheck/application"
 	accountcheckcontract "github.com/dujiao-next/internal/modules/accountcheck/contract"
 	accountcheckcache "github.com/dujiao-next/internal/modules/accountcheck/infrastructure/cacheadapter"
+	accountchecklocal "github.com/dujiao-next/internal/modules/accountcheck/infrastructure/localprobe"
 	accountcheckorder "github.com/dujiao-next/internal/modules/accountcheck/infrastructure/orderadapter"
 	accountchecksettings "github.com/dujiao-next/internal/modules/accountcheck/infrastructure/settingsupstream"
 	accountchecktoken "github.com/dujiao-next/internal/modules/accountcheck/infrastructure/token"
@@ -102,6 +103,7 @@ func (c *Container) initApplicationServices() {
 	accountCheckService, err := accountcheckapp.NewService(
 		accountchecksettings.New(c.SettingService, accountcheckcontract.Endpoint{}, false),
 		accountcheckupstream.New(),
+		accountchecklocal.NewGitHub(),
 		accountcheckcache.New(),
 		accountcheckorder.New(c.OrderStore),
 		accountchecktoken.New(c.Config.UserJWT.SecretKey),
