@@ -16,6 +16,7 @@ const form = reactive({
   enabled: false,
   endpoint: '',
   origin: '',
+  fetchlayer_api_key: '',
   timeout_seconds: 15,
   cache_ttl_seconds: 1800,
   require_purchase: true,
@@ -31,6 +32,7 @@ function apply(data: Record<string, unknown>) {
   form.enabled = Boolean(data.enabled)
   form.endpoint = String(data.endpoint ?? '')
   form.origin = String(data.origin ?? '')
+  form.fetchlayer_api_key = String(data.fetchlayer_api_key ?? '')
   form.timeout_seconds = clampInt(data.timeout_seconds, 3, 60, 15)
   form.cache_ttl_seconds = clampInt(data.cache_ttl_seconds, 0, 86400, 1800)
   form.require_purchase = data.require_purchase !== false
@@ -55,6 +57,7 @@ async function save() {
       enabled: form.enabled,
       endpoint: form.endpoint.trim(),
       origin: form.origin.trim(),
+      fetchlayer_api_key: form.fetchlayer_api_key.trim(),
       timeout_seconds: clampInt(form.timeout_seconds, 3, 60, 15),
       cache_ttl_seconds: clampInt(form.cache_ttl_seconds, 0, 86400, 1800),
       require_purchase: form.require_purchase,
@@ -108,6 +111,18 @@ onMounted(fetchSettings)
           <label class="text-xs font-medium text-muted-foreground">{{ t('admin.accountCheckSettings.origin') }}</label>
           <Input v-model="form.origin" type="url" placeholder="https://your-service.example" />
           <p class="text-xs text-muted-foreground">{{ t('admin.accountCheckSettings.originHint') }}</p>
+        </div>
+
+        <div class="space-y-2">
+          <label class="text-xs font-medium text-muted-foreground">{{ t('admin.accountCheckSettings.fetchLayerKey') }}</label>
+          <Input
+            v-model="form.fetchlayer_api_key"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            :placeholder="t('admin.accountCheckSettings.fetchLayerKeyPlaceholder')"
+          />
+          <p class="text-xs text-muted-foreground">{{ t('admin.accountCheckSettings.fetchLayerKeyHint') }}</p>
         </div>
 
         <div class="grid grid-cols-1 gap-6 md:grid-cols-2">

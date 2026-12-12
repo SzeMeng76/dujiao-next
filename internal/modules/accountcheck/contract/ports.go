@@ -14,6 +14,8 @@ type Endpoint struct {
 	Timeout         time.Duration
 	CacheTTL        time.Duration
 	RequirePurchase bool
+	// FetchLayerAPIKey 配置后 Instagram / Reddit 使用 FetchLayer 公开数据接口。
+	FetchLayerAPIKey string
 }
 
 // ConfigReader 在每次查询时读取后台设置，保证改完立即生效。
@@ -29,7 +31,7 @@ type Checker interface {
 // LocalChecker 处理不依赖上游的公开数据探测（例如 GitHub 公开 API）。
 // handled=false 表示该平台不由它处理，调用方应继续走上游。
 type LocalChecker interface {
-	Check(ctx context.Context, platform, identifier string) (result domain.Result, handled bool, err error)
+	Check(ctx context.Context, endpoint Endpoint, platform, identifier string) (result domain.Result, handled bool, err error)
 }
 
 // Cache 是查询结果缓存所需的最小端口。

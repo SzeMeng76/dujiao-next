@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dujiao-next/internal/modules/accountcheck/contract"
 	"github.com/dujiao-next/internal/modules/accountcheck/domain"
 )
 
@@ -15,7 +16,7 @@ func newTestGitHub(server *httptest.Server) *GitHub {
 }
 
 func TestCheckIgnoresOtherPlatforms(t *testing.T) {
-	result, handled, err := NewGitHub().Check(context.Background(), "x", "someone")
+	result, handled, err := NewGitHub().Check(context.Background(), contract.Endpoint{}, "x", "someone")
 	if handled || err != nil {
 		t.Fatalf("want handled=false, got handled=%v err=%v", handled, err)
 	}
@@ -34,7 +35,7 @@ func TestCheckReportsFound(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, handled, err := newTestGitHub(server).Check(context.Background(), "github", "szemeng76")
+	result, handled, err := newTestGitHub(server).Check(context.Background(), contract.Endpoint{}, "github", "szemeng76")
 	if err != nil || !handled {
 		t.Fatalf("unexpected result handled=%v err=%v", handled, err)
 	}
@@ -61,7 +62,7 @@ func TestCheckReportsMissingAccount(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, handled, err := newTestGitHub(server).Check(context.Background(), "github", "gone")
+	result, handled, err := newTestGitHub(server).Check(context.Background(), contract.Endpoint{}, "github", "gone")
 	if err != nil || !handled {
 		t.Fatalf("unexpected result handled=%v err=%v", handled, err)
 	}
@@ -76,7 +77,7 @@ func TestCheckReportsRateLimitAsUnknown(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, handled, err := newTestGitHub(server).Check(context.Background(), "github", "someone")
+	result, handled, err := newTestGitHub(server).Check(context.Background(), contract.Endpoint{}, "github", "someone")
 	if err != nil || !handled {
 		t.Fatalf("unexpected result handled=%v err=%v", handled, err)
 	}
@@ -91,7 +92,7 @@ func TestCheckRejectsUnexpectedStatus(t *testing.T) {
 	}))
 	defer server.Close()
 
-	if _, handled, err := newTestGitHub(server).Check(context.Background(), "github", "someone"); !handled || err == nil {
+	if _, handled, err := newTestGitHub(server).Check(context.Background(), contract.Endpoint{}, "github", "someone"); !handled || err == nil {
 		t.Fatalf("want handled=true with error, got handled=%v err=%v", handled, err)
 	}
 }

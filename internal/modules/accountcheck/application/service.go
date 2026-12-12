@@ -120,7 +120,7 @@ func (s *Service) Check(ctx context.Context, platform, identifier, accessToken s
 	// GitHub 等使用公开接口的平台不走上游，直接本地探测。
 	// 这样即使上游未配置，这些平台也能单独工作。
 	if s.local != nil {
-		if out, handled, localErr := s.local.Check(callCtx, platform, identifier); handled {
+		if out, handled, localErr := s.local.Check(callCtx, endpoint, platform, identifier); handled {
 			if localErr != nil {
 				logger.Errorw("accountcheck_local_probe_failed", "platform", platform, "error", localErr)
 				return domain.Result{Status: domain.StatusUnknown, Detail: degradedDetail, Source: "检测服务"}, nil

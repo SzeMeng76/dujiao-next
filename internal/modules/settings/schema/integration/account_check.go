@@ -29,6 +29,8 @@ type AccountCheckConfig struct {
 	CacheTTLSeconds int    `json:"cache_ttl_seconds"`
 	// RequirePurchase 开启后，查活接口只对已支付订单的买家开放（订单号 + 邮箱，或登录用户免填）。
 	RequirePurchase bool `json:"require_purchase"`
+	// FetchLayerAPIKey 可选：配置后 Instagram / Reddit 查活走该数据服务，留空则回落到通用上游。
+	FetchLayerAPIKey string `json:"fetchlayer_api_key"`
 }
 
 // DefaultAccountCheckConfig 返回稳定的账号查活默认设置（默认关闭，避免误配）。
@@ -70,6 +72,7 @@ func NormalizeAccountCheckConfig(config AccountCheckConfig) AccountCheckConfig {
 	if config.CacheTTLSeconds < accountCheckCacheTTLMin || config.CacheTTLSeconds > accountCheckCacheTTLMax {
 		config.CacheTTLSeconds = accountCheckCacheTTLDefault
 	}
+	config.FetchLayerAPIKey = strings.TrimSpace(config.FetchLayerAPIKey)
 	return config
 }
 
@@ -87,6 +90,9 @@ func DecodeAccountCheckConfig(raw jsonmap.JSON, fallback AccountCheckConfig) Acc
 	}
 	if value, exists := raw[constants.SettingFieldAccountCheckRequirePurchase]; exists {
 		result.RequirePurchase = settingsvalue.ParseBool(value)
+	}
+	if value, ok := raw[constants.SettingFieldAccountCheckFetchLayerKey].(string); ok {
+		result.FetchLayerAPIKey = value
 	}
 	if parsed, err := settingsvalue.ParseInt(raw[constants.SettingFieldAccountCheckTimeout]); err == nil {
 		result.TimeoutSeconds = parsed
@@ -107,6 +113,7 @@ func EncodeAccountCheckConfig(config AccountCheckConfig) jsonmap.JSON {
 		constants.SettingFieldAccountCheckTimeout:         normalized.TimeoutSeconds,
 		constants.SettingFieldAccountCheckCacheTTL:        normalized.CacheTTLSeconds,
 		constants.SettingFieldAccountCheckRequirePurchase: normalized.RequirePurchase,
+		constants.SettingFieldAccountCheckFetchLayerKey:   normalized.FetchLayerAPIKey,
 	}
 }
 

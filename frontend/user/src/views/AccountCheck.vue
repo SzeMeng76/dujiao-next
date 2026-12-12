@@ -309,6 +309,7 @@ const platformList: Array<{ key: AccountPlatform; label: string }> = [
   { key: 'threads', label: 'Threads' },
   { key: 'tiktok', label: 'TikTok' },
   { key: 'github', label: 'GitHub' },
+  { key: 'reddit', label: 'Reddit' },
 ]
 
 const samples: Record<AccountPlatform, string> = {
@@ -319,6 +320,7 @@ const samples: Record<AccountPlatform, string> = {
   threads: 'https://www.threads.com/@threads',
   tiktok: 'https://www.tiktok.com/@tiktok',
   github: 'https://github.com/torvalds',
+  reddit: 'https://www.reddit.com/user/spez',
 }
 
 const platform = ref<AccountPlatform>('x')
@@ -331,6 +333,7 @@ const drafts = reactive<Record<AccountPlatform, string>>({
   threads: '',
   tiktok: '',
   github: '',
+  reddit: '',
 })
 const rows = ref<Row[]>([])
 const running = ref(false)

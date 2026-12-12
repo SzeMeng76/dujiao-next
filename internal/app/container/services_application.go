@@ -103,7 +103,7 @@ func (c *Container) initApplicationServices() {
 	accountCheckService, err := accountcheckapp.NewService(
 		accountchecksettings.New(c.SettingService, accountcheckcontract.Endpoint{}, false),
 		accountcheckupstream.New(),
-		accountchecklocal.NewGitHub(),
+		accountchecklocal.NewChain(accountchecklocal.NewGitHub(), accountchecklocal.NewFetchLayer()),
 		accountcheckcache.New(),
 		accountcheckorder.New(c.OrderStore),
 		accountchecktoken.New(c.Config.UserJWT.SecretKey),

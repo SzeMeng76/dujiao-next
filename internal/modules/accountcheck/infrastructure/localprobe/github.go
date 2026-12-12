@@ -38,7 +38,7 @@ func newGitHub(baseURL string) *GitHub {
 }
 
 // Check 返回账号状态；platform 不是 github 时 handled=false。
-func (g *GitHub) Check(ctx context.Context, platform, identifier string) (domain.Result, bool, error) {
+func (g *GitHub) Check(ctx context.Context, _ contract.Endpoint, platform, identifier string) (domain.Result, bool, error) {
 	if platform != "github" {
 		return domain.Result{}, false, nil
 	}

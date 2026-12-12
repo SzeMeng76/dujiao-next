@@ -44,7 +44,7 @@ type localStub struct {
 	last    string
 }
 
-func (s *localStub) Check(_ context.Context, platform, identifier string) (domain.Result, bool, error) {
+func (s *localStub) Check(_ context.Context, _ contract.Endpoint, platform, identifier string) (domain.Result, bool, error) {
 	s.calls++
 	s.last = platform + ":" + identifier
 	return s.result, s.handled, s.err

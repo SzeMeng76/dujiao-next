@@ -6,7 +6,7 @@
  * 也不会发给后端。解析失败时返回 issue，由页面提示用户手动标注。
  */
 
-export type AccountPlatform = 'facebook' | 'instagram' | 'x' | 'gmail' | 'threads' | 'tiktok' | 'github'
+export type AccountPlatform = 'facebook' | 'instagram' | 'x' | 'gmail' | 'threads' | 'tiktok' | 'github' | 'reddit'
 
 export interface IdentifierMatch {
     identifier: string
@@ -63,9 +63,16 @@ const rules: Record<Exclude<AccountPlatform, 'gmail'>, PlatformRule> = {
         labels: '用户名|账号|用户|user(?:[ _-]?name)?|handle|login|github',
         reserved: ['login', 'signup', 'features', 'pricing', 'marketplace', 'explore', 'topics', 'settings', 'orgs', 'sponsors', 'about', 'contact', 'collections', 'trending', 'notifications', 'new', 'issues', 'pulls', 'search'],
     },
+    reddit: {
+        hosts: ['reddit.com', 'old.reddit.com'],
+        // Reddit 用户名：3–20 位字母数字、下划线或连字符。
+        name: /^[a-z\d_-]{3,20}$/i,
+        labels: '用户名|账号|用户|user(?:[ _-]?name)?|handle|reddit',
+        reserved: ['user', 'u', 'r', 'search', 'login', 'settings', 'submit', 'wiki', 'about'],
+    },
 }
 
-const profileUrlPattern = /(?:https?:\/\/)?(?:www\.|m\.|mobile\.)?(?:facebook\.com|fb\.com|instagram\.com|x\.com|twitter\.com|threads\.(?:com|net)|tiktok\.com)\/[^\s<>"'|;，；,。)}\]?]+/gi
+const profileUrlPattern = /(?:https?:\/\/)?(?:www\.|m\.|mobile\.)?(?:facebook\.com|fb\.com|instagram\.com|x\.com|twitter\.com|threads\.(?:com|net)|tiktok\.com|github\.com|(?:old\.)?reddit\.com)\/[^\s<>"'|;，；,。)}\]?]+/gi
 const gmailPattern = /[a-z\d._%+-]+@gmail\.com/gi
 const secondaryMailPattern = /恢复|备用|辅助|recover|backup|secondary|alternate/i
 
@@ -111,6 +118,14 @@ function parseProfile(raw: string, platform: AccountPlatform): IdentifierMatch |
     }
 
     let candidate = parts[0] ?? ''
+    if (platform === 'reddit') {
+        const first = parts[0] ?? ''
+        if ((first === 'user' || first === 'u') && parts[1]) {
+            candidate = parts[1]
+        } else if (['r', 'search', 'login', 'settings', 'submit', 'wiki', 'about'].includes(first)) {
+            return null
+        }
+    }
     if (platform === 'threads' || platform === 'tiktok') {
         if (!candidate.startsWith('@')) return null
         candidate = candidate.slice(1)
@@ -195,6 +210,12 @@ export function identifierFrom(line: string, platform: AccountPlatform): ParseOu
 
     const mention = fromMention(text, platform)
     if (mention) return { match: mention }
+
+    if (platform === 'reddit') {
+        const prefixed = text.match(/(?:^|\s)(?:u|user)\/([a-z\d_-]{3,20})\b/i)
+        const name = prefixed?.[1] ? validName(prefixed[1], rule) : null
+        if (name) return { match: { identifier: name, type: '用户名' } }
+    }
 
     const bare = bareToken(text)
     if (bare) {

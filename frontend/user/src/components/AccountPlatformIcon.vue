@@ -14,5 +14,10 @@ defineProps<{ platform: AccountPlatform }>()
   <Mail v-else-if="platform === 'gmail'" class="h-4 w-4" :stroke-width="1.8" aria-hidden="true" />
   <AtSign v-else-if="platform === 'threads'" class="h-4 w-4" :stroke-width="1.8" aria-hidden="true" />
   <Github v-else-if="platform === 'github'" class="h-4 w-4" :stroke-width="1.8" aria-hidden="true" />
+  <span
+    v-else-if="platform === 'reddit'"
+    class="flex h-4 w-4 items-center justify-center rounded-full border border-current text-[8px] font-bold leading-none"
+    aria-hidden="true"
+  >r/</span>
   <Music2 v-else class="h-4 w-4" :stroke-width="1.8" aria-hidden="true" />
 </template>
