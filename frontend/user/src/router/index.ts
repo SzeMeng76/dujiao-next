@@ -291,6 +291,11 @@ const router = createRouter({
             component: templateView('Notice', noticeViewLoader),
         },
         {
+            path: '/account-check',
+            name: 'account-check',
+            component: () => import('../views/AccountCheck.vue'),
+        },
+        {
             path: '/about',
             name: 'about',
             component: templateView('About', () => import('../views/About.vue')),

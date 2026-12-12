@@ -536,6 +536,13 @@ const (
 
 	SettingKeyOrderRiskControlConfig = "order_risk_control_config"
 
+	SettingKeyAccountCheckConfig     = "account_check_config"
+	SettingFieldAccountCheckEnabled  = "enabled"
+	SettingFieldAccountCheckEndpoint = "endpoint"
+	SettingFieldAccountCheckOrigin   = "origin"
+	SettingFieldAccountCheckTimeout  = "timeout_seconds"
+	SettingFieldAccountCheckCacheTTL = "cache_ttl_seconds"
+
 	SettingKeyUpstreamSyncConfig        = "upstream_sync_config"
 	SettingFieldUpstreamSyncIntervalMin = "interval_minutes"
 	SettingFieldUpstreamPreOrderCheck   = "pre_order_stock_check_enabled"

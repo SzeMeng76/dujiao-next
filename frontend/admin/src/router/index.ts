@@ -85,6 +85,12 @@ const routes = [
         meta: { permission: 'GET:/admin/settings' },
       },
       {
+        path: 'account-check',
+        name: 'account-check',
+        component: () => import('@/views/admin/AccountCheckSettings.vue'),
+        meta: { permission: 'GET:/admin/settings' },
+      },
+      {
         path: 'order-refunds',
         name: 'order-refunds',
         component: () => import('@/views/admin/OrderRefunds.vue'),

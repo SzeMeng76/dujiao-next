@@ -8,6 +8,11 @@ import (
 	"github.com/dujiao-next/internal/platform/database/gormdb"
 	"github.com/dujiao-next/internal/queue"
 
+	accountcheckapp "github.com/dujiao-next/internal/modules/accountcheck/application"
+	accountcheckcontract "github.com/dujiao-next/internal/modules/accountcheck/contract"
+	accountcheckcache "github.com/dujiao-next/internal/modules/accountcheck/infrastructure/cacheadapter"
+	accountchecksettings "github.com/dujiao-next/internal/modules/accountcheck/infrastructure/settingsupstream"
+	accountcheckupstream "github.com/dujiao-next/internal/modules/accountcheck/infrastructure/upstream"
 	adproxyapp "github.com/dujiao-next/internal/modules/adproxy/application"
 	adproxygateway "github.com/dujiao-next/internal/modules/adproxy/infrastructure/adgateway"
 	cardsecretapp "github.com/dujiao-next/internal/modules/cardsecret/application"
@@ -90,6 +95,18 @@ func (c *Container) initApplicationServices() {
 		panic(err)
 	}
 	c.SitemapService = sitemapService
+
+	// 账号查活：上游地址与开关由后台设置决定，未配置时公开接口返回 503。
+	accountCheckService, err := accountcheckapp.NewService(
+		accountchecksettings.New(c.SettingService, accountcheckcontract.Endpoint{}, false),
+		accountcheckupstream.New(),
+		accountcheckcache.New(),
+	)
+	if err != nil {
+		logger.Errorw("provider_init_accountcheck_failed", "error", err)
+		panic(err)
+	}
+	c.AccountCheckService = accountCheckService
 
 	// SEO 引导页：复用 catalog/content/settings 的现有仓储，不新增数据库访问
 	seoGuideSvc, err := seoguideapp.NewService(

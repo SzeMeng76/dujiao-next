@@ -8,6 +8,7 @@ import (
 	affiliatebootstrap "github.com/dujiao-next/internal/bootstrap/affiliate"
 	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/constants"
+	accountchecktransport "github.com/dujiao-next/internal/modules/accountcheck/transport/http"
 	affiliatetransport "github.com/dujiao-next/internal/modules/affiliate/transport/http"
 	apicredentialtransport "github.com/dujiao-next/internal/modules/apicredential/transport/http"
 	auditlogtransport "github.com/dujiao-next/internal/modules/auditlog/transport/http"
@@ -94,6 +95,11 @@ func registerStorefrontRoutes(
 		affiliatetransport.RegisterPublicRoutes(public, affiliateHandler)
 		memberleveltransport.RegisterPublicRoutes(public, publicMemberLevelHandler)
 	}
+
+	// 账号查活：按 IP 限速，避免被当成批量探测入口。
+	accountCheck := public.Group("")
+	accountCheck.Use(middleware.RateLimitMiddleware(redisClient, guestLookupRule, middleware.KeyByIP))
+	accountchecktransport.RegisterPublicRoutes(accountCheck, accountchecktransport.NewHandler(c.AccountCheckService))
 
 	// 游客接口
 	guest := storefront.Group("/guest")

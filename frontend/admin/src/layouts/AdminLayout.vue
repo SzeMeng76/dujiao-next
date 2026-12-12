@@ -29,6 +29,7 @@ import {
   UserPlus,
   SlidersHorizontal,
   ShieldCheck,
+  SearchCheck,
   ScrollText,
   ChevronDown,
   ChevronRight,
@@ -443,6 +444,12 @@ const navGroups = computed<NavGroup[]>(() => {
       label: t('admin.navGroups.integrationManagement'),
       icon: Link,
       items: [
+        {
+          label: t('admin.navItems.accountCheck'),
+          to: '/account-check',
+          icon: SearchCheck,
+          permission: 'GET:/admin/settings',
+        },
         {
           label: t('admin.navItems.siteConnections'),
           to: '/site-connections',

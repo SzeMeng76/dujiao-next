@@ -72,6 +72,10 @@ var defaultSettingRegistry = MustNewRegistry(
 		Normalize: settingsintegration.NormalizeUpstreamSyncConfigJSON,
 	},
 	Definition{
+		Key:       constants.SettingKeyAccountCheckConfig,
+		Normalize: settingsintegration.NormalizeAccountCheckConfigJSON,
+	},
+	Definition{
 		Key:       constants.SettingKeyCallbackRoutesConfig,
 		Normalize: settingsintegration.NormalizeCallbackRoutesSettingJSON,
 		Effects:   []Effect{EffectInvalidateCallbackRoutesCache},

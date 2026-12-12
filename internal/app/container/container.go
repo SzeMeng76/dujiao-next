@@ -3,6 +3,7 @@ package container
 import (
 	"github.com/dujiao-next/internal/authz"
 	"github.com/dujiao-next/internal/config"
+	accountcheckapp "github.com/dujiao-next/internal/modules/accountcheck/application"
 	adproxyapp "github.com/dujiao-next/internal/modules/adproxy/application"
 	affiliateapp "github.com/dujiao-next/internal/modules/affiliate/application"
 	affiliatecontract "github.com/dujiao-next/internal/modules/affiliate/contract"
@@ -171,6 +172,7 @@ type Container struct {
 	CategoryService               *categoryapp.Service
 	SettingService                *settingsapp.Service
 	SitemapService                *sitemapapp.Service
+	AccountCheckService           *accountcheckapp.Service
 	SEOGuideHandler               *seoguidehttp.Handler
 	CartService                   *cartapp.Service
 	WalletService                 *walletapp.Service
