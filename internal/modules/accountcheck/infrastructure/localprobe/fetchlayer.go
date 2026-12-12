@@ -9,15 +9,17 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/dujiao-next/internal/logger"
 	"github.com/dujiao-next/internal/modules/accountcheck/contract"
 	"github.com/dujiao-next/internal/modules/accountcheck/domain"
 )
 
 const (
 	fetchLayerDefaultBase = "https://api.fetchlayer.dev"
-	fetchLayerSource      = "FetchLayer"
-	fetchLayerUserAgent   = "dujiao-next-account-check"
-	fetchLayerBodyLimit   = 64 << 10
+	// 前台只展示中性的来源文案，不暴露具体数据服务商。
+	fetchLayerSource    = "公开资料"
+	fetchLayerUserAgent = "dujiao-next-account-check"
+	fetchLayerBodyLimit = 64 << 10
 )
 
 // FetchLayer 通过公开数据服务查询 Instagram / Reddit。
@@ -87,16 +89,19 @@ func (f *FetchLayer) Check(ctx context.Context, endpoint contract.Endpoint, plat
 		}, true, nil
 
 	case http.StatusUnauthorized, http.StatusForbidden:
+		// 具体原因只写服务端日志，前台统一显示通用提示。
+		logger.Errorw("accountcheck_data_source_auth_failed", "status", resp.StatusCode)
 		return domain.Result{
 			Status: domain.StatusUnknown,
-			Detail: "数据服务鉴权失败，请检查 API Key",
+			Detail: "检测服务暂不可用，请稍后重试",
 			Source: fetchLayerSource,
 		}, true, nil
 
 	case http.StatusTooManyRequests:
+		logger.Warnw("accountcheck_data_source_rate_limited")
 		return domain.Result{
 			Status: domain.StatusUnknown,
-			Detail: "数据服务限流，请稍后重试",
+			Detail: "查询过于频繁，请稍后重试",
 			Source: fetchLayerSource,
 		}, true, nil
 
