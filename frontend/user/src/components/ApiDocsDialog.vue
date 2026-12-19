@@ -36,6 +36,7 @@ const props = defineProps<{
   visible: boolean
   protocol: ApiProtocol
   apiKey?: string
+  acgAppId?: string
 }>()
 
 const emit = defineEmits<{
@@ -83,10 +84,20 @@ const OFFICIAL_DOCS: Record<ApiProtocol, string> = {
 const officialDocsUrl = computed(() => OFFICIAL_DOCS[props.protocol] || '')
 
 const configRows = computed<ConfigRow[]>(() => {
+  // acg-faka 入站使用独立的 ACG 商户 ID / 商户密钥，不复用 dujiao-next 的 API Key / Secret。
+  const isAcg = props.protocol === 'acg-faka'
+  const merchantID = isAcg ? props.acgAppId || '' : props.apiKey || ''
   const rows: ConfigRow[] = [
     { key: 'baseUrl', label: docKey('baseUrl'), value: origin.value, copyable: true, mono: true, hint: docKey('baseUrlHint') },
     { key: 'requestBase', label: docKey('requestBase'), value: requestBase.value, copyable: true, mono: true, hint: docKey('requestBaseHint') },
-    { key: 'apiKey', label: docKey('apiKey'), value: props.apiKey || 'YOUR_API_KEY', copyable: !!props.apiKey, mono: true, hint: docKey('apiKeyHint') },
+    {
+      key: 'apiKey',
+      label: docKey('apiKey'),
+      value: merchantID || (isAcg ? 'YOUR_APP_ID' : 'YOUR_API_KEY'),
+      copyable: !!merchantID,
+      mono: true,
+      hint: docKey('apiKeyHint'),
+    },
     { key: 'apiSecret', label: docKey('apiSecret'), value: t(docKey('apiSecretHint')), copyable: false, mono: false },
   ]
   if (docs.value?.callback) {

@@ -61,10 +61,15 @@ func (s *Service) Apply(userID uint) (*apicredentialdomain.ApiCredential, error)
 	if err != nil {
 		return nil, err
 	}
+	acgAppKey, err := generateRandomHex(16)
+	if err != nil {
+		return nil, err
+	}
 	cred := &apicredentialdomain.ApiCredential{
-		UserID: userID,
-		ApiKey: apiKey,
-		Status: constants.ApiCredentialStatusPendingReview,
+		UserID:    userID,
+		ApiKey:    apiKey,
+		AcgAppKey: acgAppKey,
+		Status:    constants.ApiCredentialStatusPendingReview,
 	}
 	if err := s.credRepo.Create(cred); err != nil {
 		return nil, err
@@ -77,8 +82,13 @@ func resetApiCredentialForReapply(cred *apicredentialdomain.ApiCredential) error
 	if err != nil {
 		return err
 	}
+	acgAppKey, err := generateRandomHex(16)
+	if err != nil {
+		return err
+	}
 	cred.ApiKey = apiKey
 	cred.ApiSecret = ""
+	cred.AcgAppKey = acgAppKey
 	cred.Status = constants.ApiCredentialStatusPendingReview
 	cred.RejectReason = ""
 	cred.ApprovedAt = nil
@@ -106,10 +116,15 @@ func (s *Service) Approve(id uint) (*apicredentialdomain.ApiCredential, string, 
 	if err != nil {
 		return nil, "", err
 	}
+	acgAppKey, err := generateRandomHex(16)
+	if err != nil {
+		return nil, "", err
+	}
 
 	now := time.Now()
 	cred.ApiKey = apiKey
 	cred.ApiSecret = apiSecret
+	cred.AcgAppKey = acgAppKey
 	cred.Status = constants.ApiCredentialStatusApproved
 	cred.ApprovedAt = &now
 	cred.IsActive = true
@@ -206,6 +221,42 @@ func (s *Service) RegenerateByUserID(userID uint) (string, error) {
 		return "", apicredentialcontract.ErrNotFound
 	}
 	return s.Regenerate(cred.ID)
+}
+
+// RegenerateAcg 重新生成 ACG 入站商户密钥（不影响 API Key/Secret）。
+func (s *Service) RegenerateAcg(id uint) (string, error) {
+	cred, err := s.credRepo.GetByID(id)
+	if err != nil {
+		return "", err
+	}
+	if cred == nil {
+		return "", apicredentialcontract.ErrNotFound
+	}
+	if cred.Status != constants.ApiCredentialStatusApproved {
+		return "", apicredentialcontract.ErrNotApproved
+	}
+
+	newKey, err := generateRandomHex(16)
+	if err != nil {
+		return "", err
+	}
+	cred.AcgAppKey = newKey
+	if err := s.credRepo.Update(cred); err != nil {
+		return "", err
+	}
+	return newKey, nil
+}
+
+// RegenerateAcgByUserID 用户重新生成 ACG 入站商户密钥。
+func (s *Service) RegenerateAcgByUserID(userID uint) (string, error) {
+	cred, err := s.credRepo.GetByUserID(userID)
+	if err != nil {
+		return "", err
+	}
+	if cred == nil {
+		return "", apicredentialcontract.ErrNotFound
+	}
+	return s.RegenerateAcg(cred.ID)
 }
 
 // GetByUserID 获取用户的凭证

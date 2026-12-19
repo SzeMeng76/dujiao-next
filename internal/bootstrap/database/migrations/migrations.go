@@ -1,12 +1,15 @@
 package migrations
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/dujiao-next/internal/constants"
+	apicredentialdomain "github.com/dujiao-next/internal/modules/apicredential/domain"
 	cardsecretdomain "github.com/dujiao-next/internal/modules/cardsecret/domain"
 	cartdomain "github.com/dujiao-next/internal/modules/cart/domain"
 	externalidentitydomain "github.com/dujiao-next/internal/modules/identity/externalidentity/domain"
@@ -34,6 +37,7 @@ const (
 	orderRefundPaymentFeeMigrationSettingKey        = "migration/order_refund_payment_fee_v1"
 	orderItemOriginalPriceMigrationKey              = "migration/order_item_original_price_v1"
 	productAffiliateRateMigrationKey                = "migration/product_affiliate_rate_v1"
+	acgAppKeyMigrationKey                           = "migration/acg_app_key_v1"
 	paymentChannelNameI18nMigrationKey              = "migration/payment_channel_name_i18n_v1"
 	manualStockUnlimitedValue                       = -1
 	cartProductForeignKeyConstraint                 = "fk_cart_items_product"
@@ -465,6 +469,54 @@ func ensureProductAffiliateRateMigration() error {
 
 		marker := settingsstore.SettingRecord{
 			Key: productAffiliateRateMigrationKey,
+			ValueJSON: jsonmap.JSON{
+				"done":        true,
+				"migrated_at": time.Now().UTC().Format(time.RFC3339),
+			},
+		}
+		return tx.Save(&marker).Error
+	})
+}
+
+// ensureAcgAppKeyMigration 为升级前已存在的 API 凭证补齐独立的 acg-faka 入站商户密钥。
+// acg-faka 的 app_key 上限 64 字符，这里按 acg 自身 app_key 的格式生成 32 位小写 hex；
+// 不受现有 dujiao-next api_key/api_secret 影响。
+func ensureAcgAppKeyMigration() error {
+	if gormdb.DB == nil {
+		return errors.New("database is not initialized")
+	}
+
+	var marker settingsstore.SettingRecord
+	if err := gormdb.DB.First(&marker, "key = ?", acgAppKeyMigrationKey).Error; err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+	} else if migrationDone(marker.ValueJSON) {
+		return nil
+	}
+
+	return gormdb.DB.Transaction(func(tx *gorm.DB) error {
+		var ids []uint
+		if err := tx.Model(&apicredentialdomain.ApiCredential{}).
+			Where("acg_app_key IS NULL OR acg_app_key = ''").
+			Pluck("id", &ids).Error; err != nil {
+			return err
+		}
+		for _, id := range ids {
+			b := make([]byte, 16)
+			if _, err := rand.Read(b); err != nil {
+				return err
+			}
+			key := hex.EncodeToString(b)
+			if err := tx.Model(&apicredentialdomain.ApiCredential{}).
+				Where("id = ? AND (acg_app_key IS NULL OR acg_app_key = '')", id).
+				UpdateColumn("acg_app_key", key).Error; err != nil {
+				return err
+			}
+		}
+
+		marker := settingsstore.SettingRecord{
+			Key: acgAppKeyMigrationKey,
 			ValueJSON: jsonmap.JSON{
 				"done":        true,
 				"migrated_at": time.Now().UTC().Format(time.RFC3339),

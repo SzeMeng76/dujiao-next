@@ -112,6 +112,36 @@
                 </p>
               </div>
 
+              <!-- ACG merchant credentials (independent from API Key / Secret) -->
+              <div class="rounded-2xl bg-secondary/60 p-4">
+                <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.apiPanel.acgCredTitle') }}</div>
+                <p class="mt-1 text-xs text-muted-foreground">{{ t('personalCenter.apiPanel.acgCredHint') }}</p>
+                <div class="mt-3 space-y-3">
+                  <div>
+                    <div class="text-xs text-muted-foreground">{{ t('personalCenter.apiPanel.acgAppId') }}</div>
+                    <div class="mt-1.5 flex flex-wrap items-center gap-2">
+                      <span class="rounded-lg bg-card px-2.5 py-1 font-mono text-sm text-foreground">
+                        {{ credential.acg_app_id || '-' }}
+                      </span>
+                      <Button type="button" variant="outline" size="sm" @click="copyToClipboard(credential.acg_app_id || '')">
+                        {{ t('personalCenter.apiPanel.copy') }}
+                      </Button>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="text-xs text-muted-foreground">{{ t('personalCenter.apiPanel.acgAppKey') }}</div>
+                    <div class="mt-1.5 flex flex-wrap items-center gap-2">
+                      <span class="rounded-lg bg-card px-2.5 py-1 font-mono text-sm text-foreground">
+                        {{ maskedAcgKey }}
+                      </span>
+                      <Button type="button" variant="outline" size="sm" :disabled="submitting" @click="handleRegenerateAcg">
+                        {{ t('personalCenter.apiPanel.regenerate') }}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <!-- Integration guide: one card per protocol, each with its own docs -->
               <div class="rounded-2xl bg-secondary/60 p-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
@@ -201,6 +231,32 @@
                 </div>
               </div>
 
+              <!-- Newly generated ACG key (shown once) -->
+              <div
+                v-if="newAcgSecret"
+                class="rounded-2xl border border-success/25 bg-success/10 p-4 shadow-sm new-secret-burst"
+              >
+                <div class="flex items-start gap-3">
+                  <div class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-success text-white">
+                    <Check class="h-4 w-4" />
+                  </div>
+                  <div class="flex-1">
+                    <h3 class="text-sm font-semibold text-success">{{ t('personalCenter.apiPanel.newAcgSecretTitle') }}</h3>
+                    <p class="mt-1 text-xs text-success/80">
+                      {{ t('personalCenter.apiPanel.newAcgSecretWarning') }}
+                    </p>
+                    <div class="mt-3 flex flex-wrap items-center gap-2">
+                      <span class="rounded-lg border border-success/30 bg-card px-2.5 py-1 font-mono text-sm text-foreground break-all">
+                        {{ newAcgSecret }}
+                      </span>
+                      <Button size="xs" variant="outline" @click="copyToClipboard(newAcgSecret)">
+                        {{ t('personalCenter.apiPanel.copySecret') }}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <!-- Enable / Disable toggle -->
               <div class="rounded-2xl bg-secondary/60 p-4">
                 <div class="flex items-center justify-between">
@@ -225,9 +281,11 @@
                 @click.self="showConfirm = false"
               >
                 <div role="dialog" aria-modal="true" class="mx-4 w-full max-w-sm rounded-2xl border bg-card p-6 shadow-2xl">
-                  <h3 class="text-base font-bold text-foreground">{{ t('personalCenter.apiPanel.regenerateTitle') }}</h3>
+                  <h3 class="text-base font-bold text-foreground">
+                    {{ confirmTarget === 'acg' ? t('personalCenter.apiPanel.acgRegenerateTitle') : t('personalCenter.apiPanel.regenerateTitle') }}
+                  </h3>
                   <p class="mt-2 text-sm text-muted-foreground">
-                    {{ t('personalCenter.apiPanel.regenerateDesc') }}
+                    {{ confirmTarget === 'acg' ? t('personalCenter.apiPanel.acgRegenerateDesc') : t('personalCenter.apiPanel.regenerateDesc') }}
                   </p>
                   <div class="mt-5 flex justify-end gap-3">
                     <Button type="button" variant="outline" class="font-semibold" @click="showConfirm = false">
@@ -245,7 +303,12 @@
       </div>
     </div>
 
-    <ApiDocsDialog v-model:visible="showDocs" :protocol="docsProtocol" :api-key="credential?.api_key || ''" />
+    <ApiDocsDialog
+      v-model:visible="showDocs"
+      :protocol="docsProtocol"
+      :api-key="credential?.api_key || ''"
+      :acg-app-id="credential?.acg_app_id || ''"
+    />
   </div>
 </template>
 
@@ -268,6 +331,8 @@ interface CredentialData {
   id: number
   api_key: string
   api_secret_masked?: string
+  acg_app_id?: string
+  acg_app_key_masked?: string
   status: string
   is_active: boolean
   reject_reason?: string
@@ -280,6 +345,8 @@ const submitting = ref(false)
 const credential = ref<CredentialData | null>(null)
 const panelAlert = ref<PageAlert | null>(null)
 const newSecret = ref('')
+const newAcgSecret = ref('')
+const confirmTarget = ref<'api' | 'acg'>('api')
 const showConfirm = ref(false)
 const showDocs = ref(false)
 const docsProtocol = ref<ApiProtocol>('dujiao-next')
@@ -324,6 +391,13 @@ const maskedSecret = computed(() => {
   return '••••••••••••'
 })
 
+const maskedAcgKey = computed(() => {
+  if (credential.value?.acg_app_key_masked) {
+    return credential.value.acg_app_key_masked
+  }
+  return '••••••••••••'
+})
+
 const apiReady = computed(() => {
   return credential.value?.status === 'approved' && credential.value?.is_active === true
 })
@@ -343,6 +417,9 @@ const loadCredential = async () => {
       // 将 api_secret_tail 映射为前端需要的 api_secret_masked 格式
       if (data.api_secret_tail) {
         data.api_secret_masked = '••••••••' + data.api_secret_tail
+      }
+      if (data.acg_app_key_tail) {
+        data.acg_app_key_masked = '••••••••' + data.acg_app_key_tail
       }
       credential.value = data
       // 检查用户是否已生成过密钥
@@ -406,6 +483,13 @@ const handleFirstGenerate = async () => {
 
 const handleRegenerate = () => {
   newSecret.value = ''
+  confirmTarget.value = 'api'
+  showConfirm.value = true
+}
+
+const handleRegenerateAcg = () => {
+  newAcgSecret.value = ''
+  confirmTarget.value = 'acg'
   showConfirm.value = true
 }
 
@@ -413,6 +497,19 @@ const confirmRegenerate = async () => {
   submitting.value = true
   panelAlert.value = null
   try {
+    if (confirmTarget.value === 'acg') {
+      const response = await apiCredentialAPI.regenerateAcg()
+      const data = response.data.data
+      if (data?.acg_app_key) {
+        newAcgSecret.value = data.acg_app_key
+      }
+      await loadCredential()
+      panelAlert.value = {
+        level: 'success',
+        message: t('personalCenter.apiPanel.acgRegenerateSuccess'),
+      }
+      return
+    }
     const response = await apiCredentialAPI.regenerate()
     const data = response.data.data
     if (data?.api_secret) {

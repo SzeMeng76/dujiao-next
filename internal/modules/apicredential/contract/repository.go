@@ -19,6 +19,8 @@ type Repository interface {
 	GetByUserID(userID uint) (*apicredentialdomain.ApiCredential, error)
 	GetAnyByUserID(userID uint) (*apicredentialdomain.ApiCredential, error)
 	GetByApiKey(apiKey string) (*apicredentialdomain.ApiCredential, error)
+	// GetByAcgAppID 按 acg-faka 入站商户 ID（即凭证 ID 的十进制字符串）查询凭证。
+	GetByAcgAppID(appID string) (*apicredentialdomain.ApiCredential, error)
 	Create(credential *apicredentialdomain.ApiCredential) error
 	Update(credential *apicredentialdomain.ApiCredential) error
 	TouchLastUsedAt(id uint, at time.Time) error

@@ -2,6 +2,7 @@ package apicredentialhttp
 
 import (
 	"errors"
+	"strconv"
 
 	apicredentialdomain "github.com/dujiao-next/internal/modules/apicredential/domain"
 
@@ -18,6 +19,7 @@ type UserService interface {
 	GetByUserID(userID uint) (*apicredentialdomain.ApiCredential, error)
 	Apply(userID uint) (*apicredentialdomain.ApiCredential, error)
 	RegenerateByUserID(userID uint) (string, error)
+	RegenerateAcgByUserID(userID uint) (string, error)
 	SetActiveByUserID(userID uint, active bool) error
 }
 
@@ -65,6 +67,11 @@ func (h *UserHandler) GetMyApiCredential(c *gin.Context) {
 		// Secret 末 4 位（掩码展示）
 		if len(cred.ApiSecret) >= 4 {
 			result["api_secret_tail"] = cred.ApiSecret[len(cred.ApiSecret)-4:]
+		}
+		// acg-faka 入站协议使用独立的商户凭证：商户 ID 为凭证 ID（数字），商户密钥单独生成。
+		result["acg_app_id"] = strconv.FormatUint(uint64(cred.ID), 10)
+		if len(cred.AcgAppKey) >= 4 {
+			result["acg_app_key_tail"] = cred.AcgAppKey[len(cred.AcgAppKey)-4:]
 		}
 	}
 
@@ -119,6 +126,31 @@ func (h *UserHandler) RegenerateMyApiCredential(c *gin.Context) {
 
 	response.Success(c, gin.H{
 		"api_secret": newSecret,
+	})
+}
+
+// RegenerateMyAcgKey 重新生成 ACG 入站商户密钥（不影响 API Key/Secret）
+func (h *UserHandler) RegenerateMyAcgKey(c *gin.Context) {
+	userID, ok := ginutil.GetUserID(c)
+	if !ok {
+		return
+	}
+
+	newKey, err := h.service.RegenerateAcgByUserID(userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, apicredentialcontract.ErrNotFound):
+			ginutil.RespondError(c, response.CodeNotFound, "error.api_credential_not_found", nil)
+		case errors.Is(err, apicredentialcontract.ErrNotApproved):
+			ginutil.RespondErrorWithMsg(c, response.CodeBadRequest, "API credential is not approved", nil)
+		default:
+			ginutil.RespondError(c, response.CodeInternal, "error.api_credential_regenerate_failed", err)
+		}
+		return
+	}
+
+	response.Success(c, gin.H{
+		"acg_app_key": newKey,
 	})
 }
 

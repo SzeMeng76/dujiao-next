@@ -58,9 +58,10 @@ const (
 const lastUsedThrottle = time.Minute
 
 // CredentialStore 验签所需的凭证能力。复用 api_credentials 表：
-// app_id 即 api_key、app_key 即 api_secret，不新增字段。
+// ACG 商户 ID 为凭证 ID（数字，1–32 位，与 acg-faka 自己的 app_id=用户ID 对齐），
+// ACG 商户密钥为独立的 acg_app_key（32 位 hex），与 dujiao-next 的 api_key/api_secret 互不影响。
 type CredentialStore interface {
-	GetByApiKey(apiKey string) (*apicredentialdomain.ApiCredential, error)
+	GetByAcgAppID(appID string) (*apicredentialdomain.ApiCredential, error)
 	TouchLastUsedAt(id uint, at time.Time) error
 }
 
@@ -111,7 +112,7 @@ func (h *Handler) authenticate(c *gin.Context) (*apicredentialdomain.ApiCredenti
 		return nil, nil, false
 	}
 
-	credential, err := h.Credentials.GetByApiKey(appID)
+	credential, err := h.Credentials.GetByAcgAppID(appID)
 	if err != nil || credential == nil {
 		respondError(c, msgUnknownKey)
 		return nil, nil, false
@@ -125,7 +126,7 @@ func (h *Handler) authenticate(c *gin.Context) (*apicredentialdomain.ApiCredenti
 		respondError(c, msgDisabled)
 		return nil, nil, false
 	}
-	if !signValid(form, credential.ApiSecret, sign) {
+	if credential.AcgAppKey == "" || !signValid(form, credential.AcgAppKey, sign) {
 		respondError(c, msgBadSecret)
 		return nil, nil, false
 	}

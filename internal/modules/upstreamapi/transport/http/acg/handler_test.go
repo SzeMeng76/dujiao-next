@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -52,38 +53,38 @@ func testSign(params map[string]string, secret string) string {
 
 func TestSignValid(t *testing.T) {
 	secret := "app-secret"
-	base := map[string]string{"app_id": "key-1", "num": "2", "shared_code": "101"}
+	base := map[string]string{"app_id": "5", "num": "2", "shared_code": "101"}
 
 	t.Run("valid signature", func(t *testing.T) {
-		params := map[string]string{"app_id": "key-1", "num": "2", "shared_code": "101", "sign": "ignored"}
+		params := map[string]string{"app_id": "5", "num": "2", "shared_code": "101", "sign": "ignored"}
 		if !signValid(params, secret, testSign(base, secret)) {
 			t.Fatal("expected signature to verify")
 		}
 	})
 
 	t.Run("order does not matter", func(t *testing.T) {
-		params := map[string]string{"shared_code": "101", "app_id": "key-1", "num": "2"}
+		params := map[string]string{"shared_code": "101", "app_id": "5", "num": "2"}
 		if !signValid(params, secret, testSign(base, secret)) {
 			t.Fatal("parameter insertion order must not affect the signature")
 		}
 	})
 
 	t.Run("empty values excluded", func(t *testing.T) {
-		params := map[string]string{"app_id": "key-1", "num": "2", "shared_code": "101", "note": ""}
+		params := map[string]string{"app_id": "5", "num": "2", "shared_code": "101", "note": ""}
 		if !signValid(params, secret, testSign(base, secret)) {
 			t.Fatal("empty string values must be excluded from the signature")
 		}
 	})
 
 	t.Run("wrong secret rejected", func(t *testing.T) {
-		params := map[string]string{"app_id": "key-1", "num": "2", "shared_code": "101"}
+		params := map[string]string{"app_id": "5", "num": "2", "shared_code": "101"}
 		if signValid(params, secret, testSign(params, "another-secret")) {
 			t.Fatal("signature computed with a different secret must be rejected")
 		}
 	})
 
 	t.Run("tampered field rejected", func(t *testing.T) {
-		params := map[string]string{"app_id": "key-1", "num": "9", "shared_code": "101"}
+		params := map[string]string{"app_id": "5", "num": "9", "shared_code": "101"}
 		if signValid(params, secret, testSign(base, secret)) {
 			t.Fatal("tampered quantity must invalidate the signature")
 		}
@@ -154,8 +155,8 @@ type fakeCredentials struct {
 	credential *apicredentialdomain.ApiCredential
 }
 
-func (s fakeCredentials) GetByApiKey(apiKey string) (*apicredentialdomain.ApiCredential, error) {
-	if s.credential == nil || s.credential.ApiKey != apiKey {
+func (s fakeCredentials) GetByAcgAppID(appID string) (*apicredentialdomain.ApiCredential, error) {
+	if s.credential == nil || s.credential.AcgAppKey == "" || appID != strconv.FormatUint(uint64(s.credential.ID), 10) {
 		return nil, nil
 	}
 	return s.credential, nil
@@ -310,6 +311,7 @@ func newTestHandlerWithCurrency(t *testing.T, currency string) (*Handler, *fakeO
 		UserID:    9,
 		ApiKey:    "key-1",
 		ApiSecret: "secret-1",
+		AcgAppKey: "secret-1",
 		Status:    constants.ApiCredentialStatusApproved,
 		IsActive:  true,
 	}}, fulfiller)
@@ -344,7 +346,7 @@ func signedForm(fields map[string]string) url.Values {
 func TestTradeRejectsBadSignature(t *testing.T) {
 	handler, orders, payments, _, _ := newTestHandler(t)
 
-	form := url.Values{"app_id": {"key-1"}, "shared_code": {"101"}, "num": {"1"}, "request_no": {"r-1"}, "sign": {"deadbeef"}}
+	form := url.Values{"app_id": {"5"}, "shared_code": {"101"}, "num": {"1"}, "request_no": {"r-1"}, "sign": {"deadbeef"}}
 	payload := postForm(t, handler.Trade, form)
 
 	if payload["code"] != float64(0) {
@@ -362,7 +364,7 @@ func TestTradeReturnsReceiptAndReplaysIdempotently(t *testing.T) {
 	handler, orders, payments, fulfiller, _ := newTestHandler(t)
 
 	form := signedForm(map[string]string{
-		"app_id": "key-1", "shared_code": "101", "num": "1", "request_no": "r-1",
+		"app_id": "5", "shared_code": "101", "num": "1", "request_no": "r-1",
 	})
 	data, ok := postForm(t, handler.Trade, form)["data"].(map[string]interface{})
 	if !ok {
@@ -396,7 +398,7 @@ func TestTradeRequiresRaceForMultiSKUProduct(t *testing.T) {
 		productdomain.ProductSKU{ID: 202, ProductID: 101, IsActive: true, SpecValuesJSON: jsonmap.JSON{"颜色": "黑色"}})
 
 	payload := postForm(t, handler.Trade, signedForm(map[string]string{
-		"app_id": "key-1", "shared_code": "101", "num": "1", "request_no": "r-2",
+		"app_id": "5", "shared_code": "101", "num": "1", "request_no": "r-2",
 	}))
 	if payload["msg"] != msgRaceInvalid {
 		t.Fatalf("multi-sku product without race must be rejected, got %v", payload["msg"])
@@ -406,7 +408,7 @@ func TestTradeRequiresRaceForMultiSKUProduct(t *testing.T) {
 	}
 
 	data, ok := postForm(t, handler.Trade, signedForm(map[string]string{
-		"app_id": "key-1", "shared_code": "101", "num": "1", "request_no": "r-2", "race": "黑色",
+		"app_id": "5", "shared_code": "101", "num": "1", "request_no": "r-2", "race": "黑色",
 	}))["data"].(map[string]interface{})
 	if !ok {
 		t.Fatalf("race order should return a receipt")
@@ -427,7 +429,7 @@ func TestCatalogExcludesNonAutoDeliveryProducts(t *testing.T) {
 			handler, orders, payments, _, products := newTestHandler(t)
 			products.product.FulfillmentType = fulfillmentType
 
-			tree, ok := postForm(t, handler.Items, signedForm(map[string]string{"app_id": "key-1"}))["data"].([]interface{})
+			tree, ok := postForm(t, handler.Items, signedForm(map[string]string{"app_id": "5"}))["data"].([]interface{})
 			if !ok {
 				t.Fatalf("expected category tree, got %v", tree)
 			}
@@ -442,7 +444,7 @@ func TestCatalogExcludesNonAutoDeliveryProducts(t *testing.T) {
 			}
 
 			payload := postForm(t, handler.Trade, signedForm(map[string]string{
-				"app_id": "key-1", "shared_code": "101", "num": "1", "request_no": "r-3",
+				"app_id": "5", "shared_code": "101", "num": "1", "request_no": "r-3",
 			}))
 			if payload["msg"] != msgUnavailable {
 				t.Fatalf("%s product must be unavailable, got %v", fulfillmentType, payload["msg"])
@@ -467,7 +469,7 @@ func TestItemsListsMultiSKUProductWithCategoryConfig(t *testing.T) {
 			SpecValuesJSON: jsonmap.JSON{"颜色": "黑色"},
 		})
 
-	tree, ok := postForm(t, handler.Items, signedForm(map[string]string{"app_id": "key-1"}))["data"].([]interface{})
+	tree, ok := postForm(t, handler.Items, signedForm(map[string]string{"app_id": "5"}))["data"].([]interface{})
 	if !ok || len(tree) == 0 {
 		t.Fatalf("expected category tree, got %v", tree)
 	}
@@ -492,7 +494,7 @@ func TestItemsFiltersByCategoryID(t *testing.T) {
 	handler, _, _, _, products := newTestHandler(t)
 
 	tree, ok := postForm(t, handler.Items, signedForm(map[string]string{
-		"app_id": "key-1", "category_id": "3",
+		"app_id": "5", "category_id": "3",
 	}))["data"].([]interface{})
 	if !ok {
 		t.Fatalf("expected category tree, got %v", tree)
@@ -512,7 +514,7 @@ func TestItemsFiltersByCategoryID(t *testing.T) {
 	}
 
 	empty, ok := postForm(t, handler.Items, signedForm(map[string]string{
-		"app_id": "key-1", "category_id": "4",
+		"app_id": "5", "category_id": "4",
 	}))["data"].([]interface{})
 	if !ok || len(empty) != 1 {
 		t.Fatalf("category 4 must be returned as an empty node, got %v", empty)
@@ -521,14 +523,14 @@ func TestItemsFiltersByCategoryID(t *testing.T) {
 		t.Fatalf("category 4 has no products, got %v", children)
 	}
 
-	full, _ := postForm(t, handler.Items, signedForm(map[string]string{"app_id": "key-1"}))["data"].([]interface{})
+	full, _ := postForm(t, handler.Items, signedForm(map[string]string{"app_id": "5"}))["data"].([]interface{})
 	if len(full) != 2 {
 		t.Fatalf("unfiltered call must keep the full tree, got %v", full)
 	}
 
 	for _, raw := range []string{"abc", "0", "-1"} {
 		payload := postForm(t, handler.Items, signedForm(map[string]string{
-			"app_id": "key-1", "category_id": raw,
+			"app_id": "5", "category_id": raw,
 		}))
 		if payload["code"] != float64(0) || payload["msg"] != msgBadCategory {
 			t.Fatalf("category_id=%q must be rejected, got %v", raw, payload)
@@ -541,7 +543,7 @@ func TestItemsFiltersByCategoryID(t *testing.T) {
 func TestValuationAllowsNonCNYSite(t *testing.T) {
 	handler, _, _, _, _ := newTestHandlerWithCurrency(t, "USD")
 
-	form := signedForm(map[string]string{"app_id": "key-1", "code": "101", "num": "2"})
+	form := signedForm(map[string]string{"app_id": "5", "code": "101", "num": "2"})
 	payload := postForm(t, handler.Valuation, form)
 
 	if payload["code"] != float64(200) {
@@ -562,7 +564,7 @@ func TestValuationAllowsNonCNYSite(t *testing.T) {
 func TestValuationCurrencyDefaultsToCNY(t *testing.T) {
 	handler, _, _, _, _ := newTestHandlerWithCurrency(t, "")
 
-	form := signedForm(map[string]string{"app_id": "key-1", "code": "101", "num": "1"})
+	form := signedForm(map[string]string{"app_id": "5", "code": "101", "num": "1"})
 	payload := postForm(t, handler.Valuation, form)
 
 	data, ok := payload["data"].(map[string]interface{})
@@ -586,7 +588,7 @@ func TestQueryByRequestFindsPaidOrder(t *testing.T) {
 		t.Fatalf("seed ref failed: %v", err)
 	}
 
-	payload := postForm(t, handler.QueryByRequest, signedForm(map[string]string{"app_id": "key-1", "request_no": "r-1"}))
+	payload := postForm(t, handler.QueryByRequest, signedForm(map[string]string{"app_id": "5", "request_no": "r-1"}))
 	if payload["code"] != float64(200) {
 		t.Fatalf("expected success, got %v", payload)
 	}
@@ -611,7 +613,7 @@ func TestQueryByRequestFindsPaidOrder(t *testing.T) {
 	}
 
 	// 未成交的请求号：found=false，且不泄露任何订单信息。
-	unknown := postForm(t, handler.QueryByRequest, signedForm(map[string]string{"app_id": "key-1", "request_no": "r-missing"}))
+	unknown := postForm(t, handler.QueryByRequest, signedForm(map[string]string{"app_id": "5", "request_no": "r-missing"}))
 	unknownData, ok := unknown["data"].(map[string]interface{})
 	if !ok || unknownData["found"] != false {
 		t.Fatalf("unknown request_no must return found=false, got %v", unknown)
@@ -622,7 +624,7 @@ func TestQueryByRequestFindsPaidOrder(t *testing.T) {
 
 	// 已取消订单：found=true 但 status=0，下游据此判定「未付款」。
 	orders.order.Status = constants.OrderStatusCanceled
-	canceled := postForm(t, handler.QueryByRequest, signedForm(map[string]string{"app_id": "key-1", "request_no": "r-1"}))
+	canceled := postForm(t, handler.QueryByRequest, signedForm(map[string]string{"app_id": "5", "request_no": "r-1"}))
 	canceledData, ok := canceled["data"].(map[string]interface{})
 	if !ok || canceledData["found"] != true || canceledData["status"] != float64(0) {
 		t.Fatalf("canceled order must return found=true status=0, got %v", canceled)
@@ -635,8 +637,38 @@ func TestQueryByRequestFindsPaidOrder(t *testing.T) {
 func TestQueryByRequestRejectsMissingRequestNo(t *testing.T) {
 	handler, _, _, _, _ := newTestHandler(t)
 
-	payload := postForm(t, handler.QueryByRequest, signedForm(map[string]string{"app_id": "key-1"}))
+	payload := postForm(t, handler.QueryByRequest, signedForm(map[string]string{"app_id": "5"}))
 	if payload["code"] != float64(0) {
 		t.Fatalf("missing request_no must be rejected, got %v", payload)
+	}
+}
+
+// acg 入站使用独立的 ACG 商户 ID（凭证 ID）和 ACG 商户密钥签名，
+// 不能拿 dujiao-next 的 API Key / API Secret 来验签。
+func TestAcgAuthUsesDedicatedAppKey(t *testing.T) {
+	handler, _, _, _, _ := newTestHandler(t)
+	cred := handler.Credentials.(fakeCredentials).credential
+	cred.AcgAppKey = "acg-secret"
+
+	// 用 ACG 商户密钥签名：通过。
+	form := url.Values{
+		"app_id": {"5"}, "code": {"101"}, "num": {"1"},
+		"sign": {testSign(map[string]string{"app_id": "5", "code": "101", "num": "1"}, "acg-secret")},
+	}
+	if payload := postForm(t, handler.Valuation, form); payload["code"] != float64(200) {
+		t.Fatalf("acg app key signature should pass, got %v", payload)
+	}
+
+	// 用 dujiao-next API Secret 签名：拒绝。
+	form.Set("sign", testSign(map[string]string{"app_id": "5", "code": "101", "num": "1"}, "secret-1"))
+	if payload := postForm(t, handler.Valuation, form); payload["msg"] != msgBadSecret {
+		t.Fatalf("api secret must not authenticate acg protocol, got %v", payload)
+	}
+
+	// 拿 dujiao-next API Key 当 app_id：拒绝（ACG 商户 ID 是凭证 ID）。
+	form.Set("app_id", "key-1")
+	form.Set("sign", testSign(map[string]string{"app_id": "key-1", "code": "101", "num": "1"}, "acg-secret"))
+	if payload := postForm(t, handler.Valuation, form); payload["msg"] != msgUnknownKey {
+		t.Fatalf("api key must not be accepted as acg app_id, got %v", payload)
 	}
 }

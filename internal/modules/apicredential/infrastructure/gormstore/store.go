@@ -2,6 +2,8 @@ package gormstore
 
 import (
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 
 	apicredentialcontract "github.com/dujiao-next/internal/modules/apicredential/contract"
@@ -58,6 +60,25 @@ func (r *Store) GetAnyByUserID(userID uint) (*apicredentialdomain.ApiCredential,
 func (r *Store) GetByApiKey(apiKey string) (*apicredentialdomain.ApiCredential, error) {
 	var cred apicredentialdomain.ApiCredential
 	if err := r.db.Preload("User", "deleted_at IS NULL").Where("api_credentials.deleted_at IS NULL AND api_key = ?", apiKey).First(&cred).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &cred, nil
+}
+
+// GetByAcgAppID 按 acg-faka 入站商户 ID（凭证 ID）获取凭证。
+// 只返回已生成 ACG 商户密钥的记录，避免空密钥被用于伪造签名。
+func (r *Store) GetByAcgAppID(appID string) (*apicredentialdomain.ApiCredential, error) {
+	id, err := strconv.ParseUint(strings.TrimSpace(appID), 10, 64)
+	if err != nil || id == 0 {
+		return nil, nil
+	}
+	var cred apicredentialdomain.ApiCredential
+	if err := r.db.Preload("User", "deleted_at IS NULL").
+		Where("api_credentials.deleted_at IS NULL AND id = ? AND acg_app_key <> ''", id).
+		First(&cred).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}

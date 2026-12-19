@@ -15,5 +15,6 @@ func RegisterUserRoutes(user gin.IRoutes, handler *UserHandler) {
 	user.GET("/api-credential", handler.GetMyApiCredential)
 	user.POST("/api-credential/apply", handler.ApplyApiCredential)
 	user.POST("/api-credential/regenerate", handler.RegenerateMyApiCredential)
+	user.POST("/api-credential/acg/regenerate", handler.RegenerateMyAcgKey)
 	user.PUT("/api-credential/status", handler.UpdateMyApiCredentialStatus)
 }
