@@ -1111,6 +1111,7 @@
         "valuation": "價格計算",
         "trade": "下單採購",
         "query": "訂單查詢",
+        "queryByRequest": "按請求號查單",
         "inventory": "庫存與價格（舊版）",
         "inventoryState": "庫存校驗（舊版）",
         "ping": "連通性測試",

@@ -1111,6 +1111,7 @@
         "valuation": "Price calculation",
         "trade": "Place order",
         "query": "Order query",
+        "queryByRequest": "Query order by request no.",
         "inventory": "Stock and price (legacy)",
         "inventoryState": "Stock check (legacy)",
         "ping": "Connectivity check",

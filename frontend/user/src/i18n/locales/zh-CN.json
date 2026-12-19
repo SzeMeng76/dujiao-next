@@ -1038,6 +1038,7 @@
         "valuation": "价格计算",
         "trade": "下单采购",
         "query": "订单查询",
+        "queryByRequest": "按请求号查单",
         "inventory": "库存与价格（旧版）",
         "inventoryState": "库存校验（旧版）",
         "ping": "连通性测试",
