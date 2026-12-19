@@ -450,11 +450,13 @@ func (h *Handler) productRow(userID uint, p *productdomain.Product, options []sk
 	}
 
 	return gin.H{
-		"code":          strconv.FormatUint(uint64(p.ID), 10),
-		"name":          localizedText(p.TitleJSON),
-		"price":         price.StringFixed(2),
-		"user_price":    price.StringFixed(2),
-		"factory_price": primary.CostPriceAmount.StringFixed(2),
+		"code":       strconv.FormatUint(uint64(p.ID), 10),
+		"name":       localizedText(p.TitleJSON),
+		"price":      price.StringFixed(2),
+		"user_price": price.StringFixed(2),
+		// acg 对接语义里 factory_price 是「下游账号在本站的拿货价」（按请求方身份现算），
+		// 不是本站的内部成本价：发成本价会泄露成本，也会让下游按错误的基准加价。
+		"factory_price": price.StringFixed(2),
 		// acg 只有一个 description 列，语义是「商品详情」；本站与之对应的是 ContentJSON。
 		// 发简介过去会让下游把简介当成详情展示（反向导入同理）。
 		"description":        localizedText(p.ContentJSON),
@@ -478,22 +480,26 @@ func (h *Handler) productRow(userID uint, p *productdomain.Product, options []sk
 }
 
 // raceConfigINI 多规格商品的出站配置：[category] 是种类名 → 售价，
-// 下游靠它渲染种类选择器；[category_factory] 是给下游算拿货价的成本快照。
-// 单规格商品不发 config，保持原有行为。
+// [category_factory] 是下游账号对应的拿货价（与 acg 口径一致，按请求方身份现算，
+// 不是本站内部成本价）；单规格商品不发 config，保持原有行为。
 func (h *Handler) raceConfigINI(userID uint, p *productdomain.Product, options []skuOption) string {
+	prices := make([]string, len(options))
+	for i, option := range options {
+		prices[i] = h.effectivePrice(userID, p.ID, option.sku.ID, option.sku.PriceAmount).StringFixed(2)
+	}
 	var builder strings.Builder
 	builder.WriteString("[category]\n")
-	for _, option := range options {
+	for i, option := range options {
 		builder.WriteString(option.label)
 		builder.WriteString("=")
-		builder.WriteString(h.effectivePrice(userID, p.ID, option.sku.ID, option.sku.PriceAmount).StringFixed(2))
+		builder.WriteString(prices[i])
 		builder.WriteString("\n")
 	}
 	builder.WriteString("[category_factory]\n")
-	for _, option := range options {
+	for i, option := range options {
 		builder.WriteString(option.label)
 		builder.WriteString("=")
-		builder.WriteString(option.sku.CostPriceAmount.StringFixed(2))
+		builder.WriteString(prices[i])
 		builder.WriteString("\n")
 	}
 	return builder.String()

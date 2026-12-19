@@ -65,7 +65,9 @@ func (h *Handler) Trade(c *gin.Context) {
 	if lockErr != nil {
 		logger.Warnw("acg_supply_order_lock_failed",
 			"credential_id", credential.ID, "request_no", requestNo, "error", lockErr)
-		respondError(c, msgRetryable)
+		// 同一 request_no 的另一个请求还在处理：按「请求号已被受理」回给下游，
+		// 让它走 queryByRequest 找回，而不是当成未受理让买家重新下单。
+		respondError(c, msgDuplicate)
 		return
 	}
 	defer unlock()
@@ -174,11 +176,15 @@ func (h *Handler) Query(c *gin.Context) {
 		return
 	}
 
-	// acg 口径：0=未完成，1=已支付/已交付。卡密随 status=1 一起返回。
-	status := acgOrderStatus(order.Status)
+	// acg 口径：0=未完成，1=已交付（带卡密）。已付款但交付尚未完成时返回 0，
+	// 避免下游把空 secret 当成已发货。
+	status := 0
 	secret := ""
-	if status == 1 {
-		secret = fulfillmentPayload(order)
+	if acgOrderStatus(order.Status) == 1 {
+		if payload := fulfillmentPayload(order); payload != "" {
+			status = 1
+			secret = payload
+		}
 	}
 	respondOK(c, gin.H{"secret": secret, "widget": nil, "status": status})
 }
@@ -214,10 +220,15 @@ func (h *Handler) QueryByRequest(c *gin.Context) {
 		return
 	}
 
-	status := acgOrderStatus(order.Status)
+	// 只有真正拿到交付内容才算 status=1：下游客户端（tradeByRequest）只看 status===1
+	// 就把 secret（哪怕是空串）当成交结果，已付款但未交付时返回 0 让它挂起等待。
+	status := 0
 	secret := ""
-	if status == 1 {
-		secret = fulfillmentPayload(order)
+	if acgOrderStatus(order.Status) == 1 {
+		if payload := fulfillmentPayload(order); payload != "" {
+			status = 1
+			secret = payload
+		}
 	}
 	deliveryStatus := 0
 	if secret != "" {
@@ -246,12 +257,13 @@ func acgOrderStatus(status string) int {
 	}
 }
 
-// respondReceipt 已交付返回收据；未交付返回可重试文案，下游可用原 request_no 重试。
+// respondReceipt 已交付返回收据；订单已受理但尚未交付时回 acg 能识别的「请求号已存在」，
+// 下游会按 request_no 调 queryByRequest 找回，而不会把它当成未成交再下一单。
 func (h *Handler) respondReceipt(c *gin.Context, order *orderdomain.Order) {
 	payload := fulfillmentPayload(order)
 	if payload == "" {
-		// 订单已付款但交付尚未完成：下游重试同一 request_no 会命中幂等并拿到卡密。
-		respondError(c, msgRetryable)
+		// 订单已付款但交付尚未完成：下游会用原 request_no 查询/重试，命中幂等后拿到卡密。
+		respondError(c, msgDuplicate)
 		return
 	}
 	respondOK(c, gin.H{

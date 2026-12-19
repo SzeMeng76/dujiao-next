@@ -447,6 +447,29 @@ func TestAcgFakaCreateOrderReturnsFulfillment(t *testing.T) {
 	}
 }
 
+// acg-faka 3.8.8 起 trade 响应带 delivery_status：0 表示 secret 只是「备货中」占位内容，
+// 不能当成卡密交付，应返回 accepted 交给后续轮询。
+func TestAcgFakaCreateOrderPlaceholderSecretIsNotDelivered(t *testing.T) {
+	adapter := newAcgTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/shared/commodity/items":
+			_, _ = w.Write([]byte(acgTestCatalog))
+		case "/shared/commodity/trade":
+			_, _ = w.Write([]byte(`{"code":200,"msg":"success","data":{"tradeNo":"123","amount":10,"secret":"正在备货中","delivery_status":0}}`))
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+	})
+
+	resp, err := adapter.CreateOrder(context.Background(), CreateUpstreamOrderReq{SKUID: 7, Quantity: 1, DownstreamOrderNo: "R1"})
+	if err != nil {
+		t.Fatalf("create order: %v", err)
+	}
+	if !resp.OK || resp.Status != "accepted" || resp.Fulfillment != nil {
+		t.Fatalf("placeholder secret must stay accepted without fulfillment, got %+v", resp)
+	}
+}
+
 // 未交付时 acg 回 code:0，应作为「可重试业务失败」返回而不是错误，
 // 调用方会用同一 request_no 重试并命中原订单幂等。
 func TestAcgFakaCreateOrderPendingIsRetryable(t *testing.T) {
@@ -547,6 +570,43 @@ func TestAcgFakaGetOrder(t *testing.T) {
 	}
 	if pending.Status != "pending" || pending.Fulfillment != nil {
 		t.Fatalf("unexpected pending detail %+v", pending)
+	}
+}
+
+// acg-faka 3.8.8 的 query 响应带 delivery_status：status=1 但 delivery_status=0 时
+// secret 是「备货中」占位内容，不能判为已交付。
+func TestAcgFakaGetOrderRespectsDeliveryStatus(t *testing.T) {
+	adapter := newAcgTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/shared/commodity/query" {
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+		if err := r.ParseForm(); err != nil {
+			t.Fatalf("parse form: %v", err)
+		}
+		switch r.PostForm.Get("tradeNo") {
+		case "1":
+			_, _ = w.Write([]byte(`{"code":200,"msg":"success","data":{"secret":"正在备货中","status":1,"delivery_status":0}}`))
+		case "2":
+			_, _ = w.Write([]byte(`{"code":200,"msg":"success","data":{"secret":"卡密1","status":1,"delivery_status":1}}`))
+		default:
+			t.Errorf("unexpected tradeNo %q", r.PostForm.Get("tradeNo"))
+		}
+	})
+
+	pending, err := adapter.GetOrder(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("get order: %v", err)
+	}
+	if pending.Status != "pending" || pending.Fulfillment != nil {
+		t.Fatalf("delivery_status=0 must stay pending, got %+v", pending)
+	}
+
+	delivered, err := adapter.GetOrder(context.Background(), 2)
+	if err != nil {
+		t.Fatalf("get order: %v", err)
+	}
+	if delivered.Status != "delivered" || delivered.Fulfillment == nil || delivered.Fulfillment.Payload != "卡密1" {
+		t.Fatalf("unexpected delivered detail %+v", delivered)
 	}
 }
 

@@ -643,6 +643,79 @@ func TestQueryByRequestRejectsMissingRequestNo(t *testing.T) {
 	}
 }
 
+// 已付款但交付尚未完成时：queryByRequest/query 都不能返回 status=1（空 secret 会被下游当已发货），
+// trade 必须回 acg 能识别的重复受理文案，避免下游当成未成交让买家重新下单。
+func TestPendingDeliveryIsNotReportedAsDelivered(t *testing.T) {
+	handler, orders, _, _, _ := newTestHandler(t)
+	refs := handler.base.DownstreamRefs.(*fakeRefs)
+	if err := refs.Create(&downstreamcallbackdomain.OrderRef{
+		OrderID: 42, ApiCredentialID: 5, DownstreamOrderNo: orderPrefix + "r-pending",
+	}); err != nil {
+		t.Fatalf("seed ref failed: %v", err)
+	}
+	orders.order.Status = constants.OrderStatusPaid
+	orders.order.Fulfillment = nil
+
+	// queryByRequest：订单存在但未交付 → found=true, status=0, secret 为空。
+	payload := postForm(t, handler.QueryByRequest, signedForm(map[string]string{"app_id": "5", "request_no": "r-pending"}))
+	data, ok := payload["data"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("expected data object, got %v", payload)
+	}
+	if data["found"] != true || data["status"] != float64(0) || data["secret"] != "" || data["delivery_status"] != float64(0) {
+		t.Fatalf("pending order must not be reported as delivered: %v", data)
+	}
+
+	// query：同样不返回 status=1。
+	queryPayload := postForm(t, handler.Query, signedForm(map[string]string{"app_id": "5", "tradeNo": "42"}))
+	queryData, ok := queryPayload["data"].(map[string]interface{})
+	if !ok || queryData["status"] != float64(0) || queryData["secret"] != "" {
+		t.Fatalf("query must report pending order as status=0, got %v", queryPayload)
+	}
+
+	// trade：已有已付款未交付订单 → 回 acg 可识别的重复受理文案，且不重复下单/扣款。
+	tradePayload := postForm(t, handler.Trade, signedForm(map[string]string{
+		"app_id": "5", "shared_code": "101", "num": "1", "request_no": "r-pending",
+	}))
+	if tradePayload["code"] != float64(0) || tradePayload["msg"] != msgDuplicate {
+		t.Fatalf("pending trade must return duplicate message, got %v", tradePayload)
+	}
+	if !strings.Contains(msgDuplicate, "request ID already exists") {
+		t.Fatalf("acg only recognizes duplicate by exact phrase, got %q", msgDuplicate)
+	}
+}
+
+// acg 协议里 factory_price / [category_factory] 是「下游账号在本站的拿货价」，
+// 不是本站内部成本价：不能把成本价暴露给下游。
+func TestProductRowFactoryPriceIsBuyerPriceNotCost(t *testing.T) {
+	handler, _, _, _, products := newTestHandler(t)
+	products.product.SKUs[0].PriceAmount = money.FromDecimal(decimal.NewFromInt(10))
+	products.product.SKUs[0].CostPriceAmount = money.FromDecimal(decimal.NewFromInt(3))
+
+	single := postForm(t, handler.Item, signedForm(map[string]string{"app_id": "5", "code": "101"}))["data"].(map[string]interface{})
+	if single["factory_price"] != "10.00" {
+		t.Fatalf("single-sku factory_price = %v, want buyer price 10.00 (not cost 3.00)", single["factory_price"])
+	}
+
+	products.product.SKUs[0].SpecValuesJSON = jsonmap.JSON{"颜色": "白色"}
+	products.product.SKUs = append(products.product.SKUs, productdomain.ProductSKU{
+		ID: 202, ProductID: 101, IsActive: true,
+		PriceAmount:     money.FromDecimal(decimal.NewFromInt(20)),
+		CostPriceAmount: money.FromDecimal(decimal.NewFromInt(5)),
+		SpecValuesJSON:  jsonmap.JSON{"颜色": "黑色"},
+	})
+	multi := postForm(t, handler.Item, signedForm(map[string]string{"app_id": "5", "code": "101"}))["data"].(map[string]interface{})
+	config, _ := multi["config"].(string)
+	for _, want := range []string{
+		"[category]\n白色=10.00\n黑色=20.00\n",
+		"[category_factory]\n白色=10.00\n黑色=20.00\n",
+	} {
+		if !strings.Contains(config, want) {
+			t.Fatalf("config must quote buyer prices for both sections, missing %q in %q", want, config)
+		}
+	}
+}
+
 // acg 入站使用独立的 ACG 商户 ID（凭证 ID）和 ACG 商户密钥签名，
 // 不能拿 dujiao-next 的 API Key / API Secret 来验签。
 func TestAcgAuthUsesDedicatedAppKey(t *testing.T) {

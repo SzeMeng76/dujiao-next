@@ -929,9 +929,10 @@ func (a *AcgFakaAdapter) CreateOrder(ctx context.Context, req CreateUpstreamOrde
 	}
 
 	var data struct {
-		Amount  acgNumber `json:"amount"`
-		TradeNo acgNumber `json:"tradeNo"`
-		Secret  string    `json:"secret"`
+		Amount         acgNumber `json:"amount"`
+		TradeNo        acgNumber `json:"tradeNo"`
+		Secret         string    `json:"secret"`
+		DeliveryStatus *int      `json:"delivery_status"`
 	}
 	params := map[string]string{
 		"shared_code": code,
@@ -977,7 +978,11 @@ func (a *AcgFakaAdapter) CreateOrder(ctx context.Context, req CreateUpstreamOrde
 		Currency: constants.SiteCurrencyDefault,
 	}
 	// 已同步带卡密时直接给了交付内容，采购管道可跳过轮询。
-	if payload := strings.TrimSpace(data.Secret); payload != "" {
+	// acg-faka 3.8.8 起响应带 delivery_status：0 表示「备货中」的占位内容，不能当卡密交付；
+	// 缺省（旧版上游）按有 secret 即已交付处理。
+	payload := strings.TrimSpace(data.Secret)
+	delivered := payload != "" && (data.DeliveryStatus == nil || *data.DeliveryStatus == 1)
+	if delivered {
 		now := time.Now()
 		resp.Status = "delivered"
 		resp.Fulfillment = &UpstreamFulfillment{
@@ -995,8 +1000,9 @@ func (a *AcgFakaAdapter) CreateOrder(ctx context.Context, req CreateUpstreamOrde
 // GetOrder 查询上游订单状态（acg: commodity/query，按 tradeNo）。
 func (a *AcgFakaAdapter) GetOrder(ctx context.Context, orderID uint) (*UpstreamOrderDetail, error) {
 	var data struct {
-		Status int    `json:"status"`
-		Secret string `json:"secret"`
+		Status         int    `json:"status"`
+		DeliveryStatus *int   `json:"delivery_status"`
+		Secret         string `json:"secret"`
 	}
 	if err := a.postForm(ctx, acgFakaQuery, map[string]string{
 		"tradeNo": strconv.FormatUint(uint64(orderID), 10),
@@ -1009,16 +1015,19 @@ func (a *AcgFakaAdapter) GetOrder(ctx context.Context, orderID uint) (*UpstreamO
 		OrderNo:  strconv.FormatUint(uint64(orderID), 10),
 		Currency: constants.SiteCurrencyDefault,
 	}
-	if data.Status == 1 {
+	// acg 的 status=1 只代表已付款；3.8.8 的 delivery_status=0 表示尚未真正交付（占位内容）。
+	// 未明确交付或没有卡密时按 pending，交给轮询/定时巡检继续查。
+	payload := strings.TrimSpace(data.Secret)
+	delivered := data.Status == 1 && payload != "" &&
+		(data.DeliveryStatus == nil || *data.DeliveryStatus == 1)
+	if delivered {
 		detail.Status = "delivered"
-		if payload := strings.TrimSpace(data.Secret); payload != "" {
-			now := time.Now()
-			detail.Fulfillment = &UpstreamFulfillment{
-				Type:        constants.FulfillmentTypeAuto,
-				Status:      constants.FulfillmentStatusDelivered,
-				Payload:     payload,
-				DeliveredAt: &now,
-			}
+		now := time.Now()
+		detail.Fulfillment = &UpstreamFulfillment{
+			Type:        constants.FulfillmentTypeAuto,
+			Status:      constants.FulfillmentStatusDelivered,
+			Payload:     payload,
+			DeliveredAt: &now,
 		}
 	} else {
 		detail.Status = "pending"

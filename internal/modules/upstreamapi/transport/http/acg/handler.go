@@ -31,18 +31,19 @@ import (
 const orderPrefix = "acg:"
 
 // 客户端可识别的错误文案。
-// 最新版下游按字符串分类采购结果，改这些文案会导致误判：
-//   - msgRetryable：明确未受理，下游可用原 request_no 安全重试
-//   - msgThrottled：限流，下游暂停整批读取
-//   - 含「最少购买」「最多购买」：下游判为商品不可购
+// acg-faka 客户端（Bind\Shared::request()）对 code!=200 的分类只认一句英文：
+//   - msg 包含 "request ID already exists" → DUPLICATE：上游可能已成交，客户端会按 request_no
+//     调 queryByRequest 找回，不会让买家重新下单；
+//   - 其余所有文案 → REJECTED：上游明确未成交，客户端允许买家重新下单（生成新的 request_no）。
 //
-// 其余文案一律被下游归类为「结果不明」并转人工核对，因此不能随手改。
+// 因此凡是在「可能已建单 / 已扣款但交付尚未完成 / 同 request_no 仍在处理」之后返回错误，
+// 必须用 msgDuplicate，否则买家重试会生成新单并重复扣款。
 const (
-	msgSuccess     = "success"
-	msgRetryable   = "订单未完成，请检查库存、规格或余额后再试"
-	msgThrottled   = "服务器频繁请联系客服支持"
-	msgNoBalance   = "余额不足"
-	msgNoStock     = "库存不足"
+	msgSuccess   = "success"
+	msgDuplicate = "The request ID already exists"
+	msgNoBalance = "余额不足"
+	msgNoStock   = "库存不足"
+	// msgUnavailable 等建单前失败文案可以保持中文原因：下游统一按 REJECTED 处理。
 	msgUnavailable = "商品不存在或已下架"
 	msgRaceInvalid = "商品种类不存在或已下架"
 	msgMinPurchase = "低于最少购买数量"
