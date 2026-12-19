@@ -640,4 +640,3 @@ func TestQueryByRequestRejectsMissingRequestNo(t *testing.T) {
 		t.Fatalf("missing request_no must be rejected, got %v", payload)
 	}
 }
-
