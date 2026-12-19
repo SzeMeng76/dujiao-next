@@ -175,17 +175,75 @@ func (h *Handler) Query(c *gin.Context) {
 	}
 
 	// acg 口径：0=未完成，1=已支付/已交付。卡密随 status=1 一起返回。
-	status := 0
-	switch order.Status {
-	case constants.OrderStatusPaid, constants.OrderStatusFulfilling, constants.OrderStatusPartiallyDelivered,
-		constants.OrderStatusDelivered, constants.OrderStatusCompleted:
-		status = 1
-	}
+	status := acgOrderStatus(order.Status)
 	secret := ""
 	if status == 1 {
 		secret = fulfillmentPayload(order)
 	}
 	respondOK(c, gin.H{"secret": secret, "widget": nil, "status": status})
+}
+
+// QueryByRequest POST /shared/commodity/queryByRequest（request_no）
+// acg-faka 3.8.6 起：下游 trade 时上游已成交但没拿到结果（超时/重复请求号），
+// 会按 request_no 把这笔订单查回去，避免重新下单。只查调用者自己的订单，查不到返回 found=false。
+func (h *Handler) QueryByRequest(c *gin.Context) {
+	credential, form, ok := h.authenticate(c)
+	if !ok {
+		return
+	}
+	requestNo := strings.TrimSpace(form["request_no"])
+	if requestNo == "" {
+		respondError(c, "请求号不正确")
+		return
+	}
+
+	ref, err := h.base.DownstreamRefs.GetByCredentialAndDownstreamNo(credential.ID, orderPrefix+requestNo)
+	if err != nil {
+		logger.Warnw("acg_supply_query_by_request_ref_failed",
+			"credential_id", credential.ID, "request_no", requestNo, "error", err)
+		respondError(c, "查单失败，请稍后重试")
+		return
+	}
+	if ref == nil {
+		respondOK(c, gin.H{"found": false})
+		return
+	}
+	order, err := h.base.Orders.GetOrderByUser(ref.OrderID, credential.UserID)
+	if err != nil || order == nil {
+		respondOK(c, gin.H{"found": false})
+		return
+	}
+
+	status := acgOrderStatus(order.Status)
+	secret := ""
+	if status == 1 {
+		secret = fulfillmentPayload(order)
+	}
+	deliveryStatus := 0
+	if secret != "" {
+		deliveryStatus = 1
+	}
+	respondOK(c, gin.H{
+		"found":           true,
+		"trade_no":        strconv.FormatUint(uint64(order.ID), 10),
+		"secret":          secret,
+		"widget":          nil,
+		"status":          status,
+		"delivery_status": deliveryStatus,
+		"request_no":      requestNo,
+		"files":           nil,
+	})
+}
+
+// acgOrderStatus 把本站订单状态映射成 acg 口径：0=未完成，1=已支付/已交付。
+func acgOrderStatus(status string) int {
+	switch status {
+	case constants.OrderStatusPaid, constants.OrderStatusFulfilling, constants.OrderStatusPartiallyDelivered,
+		constants.OrderStatusDelivered, constants.OrderStatusCompleted:
+		return 1
+	default:
+		return 0
+	}
 }
 
 // respondReceipt 已交付返回收据；未交付返回可重试文案，下游可用原 request_no 重试。

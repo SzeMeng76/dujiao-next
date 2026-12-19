@@ -573,3 +573,71 @@ func TestValuationCurrencyDefaultsToCNY(t *testing.T) {
 		t.Fatalf("currency_code = %v, want CNY", data["currency_code"])
 	}
 }
+
+// 下游按 request_no 查回已成交订单：查到返回 found=true + 收据，查不到返回 found=false。
+func TestQueryByRequestFindsPaidOrder(t *testing.T) {
+	handler, orders, _, _, _ := newTestHandler(t)
+	refs := handler.base.DownstreamRefs.(*fakeRefs)
+	if err := refs.Create(&downstreamcallbackdomain.OrderRef{
+		OrderID:           42,
+		ApiCredentialID:   5,
+		DownstreamOrderNo: orderPrefix + "r-1",
+	}); err != nil {
+		t.Fatalf("seed ref failed: %v", err)
+	}
+
+	payload := postForm(t, handler.QueryByRequest, signedForm(map[string]string{"app_id": "key-1", "request_no": "r-1"}))
+	if payload["code"] != float64(200) {
+		t.Fatalf("expected success, got %v", payload)
+	}
+	data, ok := payload["data"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("expected data object, got %v", payload["data"])
+	}
+	if data["found"] != true {
+		t.Fatalf("expected found=true, got %v", data["found"])
+	}
+	if data["trade_no"] != "42" {
+		t.Fatalf("trade_no = %v, want 42", data["trade_no"])
+	}
+	if data["secret"] != "CARD-1\nCARD-2" {
+		t.Fatalf("secret = %v, want delivered payload", data["secret"])
+	}
+	if data["status"] != float64(1) || data["delivery_status"] != float64(1) {
+		t.Fatalf("status/delivery_status = %v/%v, want 1/1", data["status"], data["delivery_status"])
+	}
+	if data["request_no"] != "r-1" {
+		t.Fatalf("request_no = %v, want r-1", data["request_no"])
+	}
+
+	// 未成交的请求号：found=false，且不泄露任何订单信息。
+	unknown := postForm(t, handler.QueryByRequest, signedForm(map[string]string{"app_id": "key-1", "request_no": "r-missing"}))
+	unknownData, ok := unknown["data"].(map[string]interface{})
+	if !ok || unknownData["found"] != false {
+		t.Fatalf("unknown request_no must return found=false, got %v", unknown)
+	}
+	if _, hasSecret := unknownData["secret"]; hasSecret {
+		t.Fatalf("not-found response must not carry secret: %v", unknownData)
+	}
+
+	// 已取消订单：found=true 但 status=0，下游据此判定「未付款」。
+	orders.order.Status = constants.OrderStatusCanceled
+	canceled := postForm(t, handler.QueryByRequest, signedForm(map[string]string{"app_id": "key-1", "request_no": "r-1"}))
+	canceledData, ok := canceled["data"].(map[string]interface{})
+	if !ok || canceledData["found"] != true || canceledData["status"] != float64(0) {
+		t.Fatalf("canceled order must return found=true status=0, got %v", canceled)
+	}
+	if canceledData["secret"] != "" {
+		t.Fatalf("unpaid/canceled order must not return secret, got %v", canceledData["secret"])
+	}
+}
+
+func TestQueryByRequestRejectsMissingRequestNo(t *testing.T) {
+	handler, _, _, _, _ := newTestHandler(t)
+
+	payload := postForm(t, handler.QueryByRequest, signedForm(map[string]string{"app_id": "key-1"}))
+	if payload["code"] != float64(0) {
+		t.Fatalf("missing request_no must be rejected, got %v", payload)
+	}
+}
+

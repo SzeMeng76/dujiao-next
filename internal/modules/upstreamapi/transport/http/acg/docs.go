@@ -21,6 +21,7 @@ func Endpoints() []protocoldocs.Endpoint {
 		{Path: "/commodity/valuation", Key: "valuation", Params: []string{"code", "race", "num"}, Response: `{price, currency_code}`},
 		{Path: "/commodity/trade", Key: "trade", Params: []string{"shared_code", "request_no", "num", "race"}, Response: `{url, amount, tradeNo, secret}`},
 		{Path: "/commodity/query", Key: "query", Params: []string{"tradeNo"}, Response: `{secret, widget, status}`},
+		{Path: "/commodity/queryByRequest", Key: "queryByRequest", Params: []string{"request_no"}, Response: `{found, trade_no, secret, status, delivery_status}`},
 		{Path: "/commodity/inventory", Key: "inventory", Params: []string{"sharedCode", "race"}, Response: `{count, price, user_price, factory_price, delivery_way, draft_status, config}`, Legacy: true},
 		{Path: "/commodity/inventoryState", Key: "inventoryState", Params: []string{"shared_code", "num", "race"}, Response: `{state}`, Legacy: true},
 	}

@@ -16,6 +16,7 @@ func RegisterRoutes(shared gin.IRoutes, handler *Handler) {
 	shared.POST("/commodity/valuation", handler.Valuation)
 	shared.POST("/commodity/trade", handler.Trade)
 	shared.POST("/commodity/query", handler.Query)
+	shared.POST("/commodity/queryByRequest", handler.QueryByRequest)
 	// 旧版 acg / MCYShopV3 插件沿用这两组端点名。
 	shared.POST("/commodity/inventory", handler.Inventory)
 	shared.POST("/commodity/inventoryState", handler.InventoryState)
