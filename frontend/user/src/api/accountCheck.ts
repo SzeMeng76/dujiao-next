@@ -3,10 +3,25 @@ import type { AccountPlatform } from '../utils/accountIdentifiers'
 
 export type AccountStatus = 'found' | 'suspended' | 'unknown'
 
+export interface AccountCheckProfile {
+    name?: string
+    handle?: string
+    bio?: string
+    location?: string
+    website?: string
+    followers?: number
+    following?: number
+    tweets?: number
+    verified?: boolean
+    protected?: boolean
+    joined_at?: string
+}
+
 export interface AccountCheckResult {
     status: AccountStatus
     detail: string
     source: string
+    profile?: AccountCheckProfile | null
 }
 
 export interface AccountCheckHealth {

@@ -2122,6 +2122,15 @@
     "backToEdit": "返回修改",
     "lanePending": "偵測中",
     "laneEmpty": "暫無",
-    "copyIdentifier": "複製帳號識別"
+    "copyIdentifier": "複製帳號識別",
+    "profile": {
+      "followers": "粉絲",
+      "following": "關注",
+      "tweets": "貼文",
+      "joined": "加入於",
+      "location": "位置",
+      "verified": "已認證",
+      "protected": "私密帳號"
+    }
   }
 }

@@ -23,7 +23,7 @@ func TestFetchLayerSkipsWithoutKey(t *testing.T) {
 }
 
 func TestFetchLayerSkipsOtherPlatforms(t *testing.T) {
-	_, handled, err := NewFetchLayer().Check(context.Background(), withKey("ss-test"), "x", "someone")
+	_, handled, err := NewFetchLayer().Check(context.Background(), withKey("ss-test"), "tiktok", "someone")
 	if handled || err != nil {
 		t.Fatalf("want handled=false, got handled=%v err=%v", handled, err)
 	}
@@ -132,6 +132,128 @@ func TestFetchLayerRedditUnknownStatus(t *testing.T) {
 	}
 	if result.Status != domain.StatusUnknown {
 		t.Fatalf("want unknown, got %q", result.Status)
+	}
+}
+
+func TestFetchLayerTwitterFound(t *testing.T) {
+	var gotPath, gotAuth, gotBody string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotAuth = r.Header.Get("Authorization")
+		raw := make([]byte, r.ContentLength)
+		_, _ = r.Body.Read(raw)
+		gotBody = string(raw)
+		_, _ = w.Write([]byte(`{
+			"entityType":"twitter-user-profile-details",
+			"profile":{
+				"id":"1915581774266327042",
+				"name":"Tom Colella",
+				"handle":"tcolella10",
+				"description":"BEST ONLINE CASINO",
+				"location":"Las Vegas",
+				"followersCount":53,
+				"followingCount":787,
+				"tweetsCount":17,
+				"verified":true,
+				"protected":false,
+				"createdAt":"Fri Apr 25 01:41:14 +0000 2025",
+				"website":{"url":"https://t.co/abc","expandedUrl":"https://example.com/","displayUrl":"example.com"}
+			}
+		}`))
+	}))
+	defer server.Close()
+
+	result, handled, err := newFetchLayer(server.URL).Check(context.Background(), withKey("ss-test"), "x", "@tcolella10")
+	if err != nil || !handled {
+		t.Fatalf("unexpected result handled=%v err=%v", handled, err)
+	}
+	if result.Status != domain.StatusFound {
+		t.Fatalf("want found, got %q", result.Status)
+	}
+	if !strings.Contains(result.Detail, "Tom Colella") {
+		t.Fatalf("detail should include the display name, got %q", result.Detail)
+	}
+	if gotPath != "/twitter/user-profile-details" {
+		t.Fatalf("unexpected path %q", gotPath)
+	}
+	if gotAuth != "Bearer ss-test" {
+		t.Fatalf("unexpected authorization header %q", gotAuth)
+	}
+	if !strings.Contains(gotBody, `"handle":"tcolella10"`) {
+		t.Fatalf("unexpected request body %q", gotBody)
+	}
+	if result.Profile == nil {
+		t.Fatalf("profile must be populated")
+	}
+	if result.Profile.Name != "Tom Colella" || result.Profile.Handle != "tcolella10" {
+		t.Fatalf("unexpected profile identity %+v", result.Profile)
+	}
+	if result.Profile.Bio != "BEST ONLINE CASINO" || result.Profile.Location != "Las Vegas" {
+		t.Fatalf("unexpected profile text %+v", result.Profile)
+	}
+	if result.Profile.Followers == nil || *result.Profile.Followers != 53 {
+		t.Fatalf("unexpected followers %v", result.Profile.Followers)
+	}
+	if result.Profile.Following == nil || *result.Profile.Following != 787 {
+		t.Fatalf("unexpected following %v", result.Profile.Following)
+	}
+	if result.Profile.Tweets == nil || *result.Profile.Tweets != 17 {
+		t.Fatalf("unexpected tweets %v", result.Profile.Tweets)
+	}
+	if !result.Profile.Verified || result.Profile.Protected {
+		t.Fatalf("unexpected verification flags %+v", result.Profile)
+	}
+	if result.Profile.JoinedAt != "2025-04-25" {
+		t.Fatalf("unexpected joined date %q", result.Profile.JoinedAt)
+	}
+	if result.Profile.Website != "https://example.com/" {
+		t.Fatalf("unexpected website %q", result.Profile.Website)
+	}
+}
+
+func TestFetchLayerTwitterSkipsUID(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Fatalf("UID lookups must not call FetchLayer")
+	}))
+	defer server.Close()
+
+	_, handled, err := newFetchLayer(server.URL).Check(context.Background(), withKey("ss-test"), "x", "id:1915581774266327042")
+	if handled || err != nil {
+		t.Fatalf("want handled=false, got handled=%v err=%v", handled, err)
+	}
+}
+
+func TestFetchLayerTwitterMissing(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":"No X account with handle @gone.","status":404,"code":"user_not_found","retryable":false}`))
+	}))
+	defer server.Close()
+
+	result, handled, err := newFetchLayer(server.URL).Check(context.Background(), withKey("ss-test"), "x", "gone")
+	if err != nil || !handled {
+		t.Fatalf("unexpected result handled=%v err=%v", handled, err)
+	}
+	if result.Status != domain.StatusSuspended {
+		t.Fatalf("want suspended, got %q", result.Status)
+	}
+	if result.Profile != nil {
+		t.Fatalf("missing account must not carry a profile, got %+v", result.Profile)
+	}
+}
+
+func TestFetchLayerTwitterNullProfile(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"entityType":"twitter-user-profile-details","profile":null}`))
+	}))
+	defer server.Close()
+
+	result, handled, err := newFetchLayer(server.URL).Check(context.Background(), withKey("ss-test"), "x", "gone")
+	if err != nil || !handled {
+		t.Fatalf("unexpected result handled=%v err=%v", handled, err)
+	}
+	if result.Status != domain.StatusSuspended {
+		t.Fatalf("want suspended, got %q", result.Status)
 	}
 }
 

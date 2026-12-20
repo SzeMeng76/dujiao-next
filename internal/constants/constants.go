@@ -544,7 +544,7 @@ const (
 	SettingFieldAccountCheckCacheTTL        = "cache_ttl_seconds"
 	SettingFieldAccountCheckRequirePurchase = "require_purchase"
 	// SettingFieldAccountCheckFetchLayerKey 是可选的 FetchLayer 数据服务密钥。
-	// 配置后 Instagram / Reddit 走该服务，留空则回落到通用上游。
+	// 配置后 Instagram / Reddit / X 走该服务，留空则回落到通用上游。
 	SettingFieldAccountCheckFetchLayerKey = "fetchlayer_api_key"
 
 	SettingKeyUpstreamSyncConfig        = "upstream_sync_config"

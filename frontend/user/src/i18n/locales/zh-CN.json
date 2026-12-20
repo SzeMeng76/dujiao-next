@@ -2122,6 +2122,15 @@
     "backToEdit": "返回修改",
     "lanePending": "检测中",
     "laneEmpty": "暂无",
-    "copyIdentifier": "复制账号标识"
+    "copyIdentifier": "复制账号标识",
+    "profile": {
+      "followers": "粉丝",
+      "following": "关注",
+      "tweets": "推文",
+      "joined": "加入于",
+      "location": "位置",
+      "verified": "已认证",
+      "protected": "私密账号"
+    }
   }
 }

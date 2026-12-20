@@ -40,9 +40,26 @@ func ValidPlatform(platform string) bool {
 	return ok
 }
 
+// Profile 是公开资料接口返回的账号补充信息，前端用于展示更多详情。
+// 所有字段均可缺省，未知字段不会出现在 JSON 中。
+type Profile struct {
+	Name      string `json:"name,omitempty"`
+	Handle    string `json:"handle,omitempty"`
+	Bio       string `json:"bio,omitempty"`
+	Location  string `json:"location,omitempty"`
+	Website   string `json:"website,omitempty"`
+	Followers *int   `json:"followers,omitempty"`
+	Following *int   `json:"following,omitempty"`
+	Tweets    *int   `json:"tweets,omitempty"`
+	Verified  bool   `json:"verified,omitempty"`
+	Protected bool   `json:"protected,omitempty"`
+	JoinedAt  string `json:"joined_at,omitempty"`
+}
+
 // Result 是一次查活的最终结果。
 type Result struct {
-	Status Status `json:"status"`
-	Detail string `json:"detail"`
-	Source string `json:"source"`
+	Status  Status   `json:"status"`
+	Detail  string   `json:"detail"`
+	Source  string   `json:"source"`
+	Profile *Profile `json:"profile,omitempty"`
 }

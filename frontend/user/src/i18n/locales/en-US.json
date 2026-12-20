@@ -2122,6 +2122,15 @@
     "backToEdit": "Back to edit",
     "lanePending": "In progress",
     "laneEmpty": "Empty",
-    "copyIdentifier": "Copy identifier"
+    "copyIdentifier": "Copy identifier",
+    "profile": {
+      "followers": "Followers",
+      "following": "Following",
+      "tweets": "Posts",
+      "joined": "Joined",
+      "location": "Location",
+      "verified": "Verified",
+      "protected": "Protected"
+    }
   }
 }

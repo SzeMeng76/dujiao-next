@@ -230,6 +230,40 @@
                       {{ row.result.detail || t('accountCheck.pendingHint') }}
                       <span v-if="row.result.source"> · {{ row.result.source }}</span>
                     </p>
+                    <div v-if="row.result.profile" class="mt-2 space-y-1 border-t border-border/60 pt-2 text-[11px] leading-relaxed text-muted-foreground">
+                      <div v-if="row.result.profile.name || row.result.profile.handle" class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span v-if="row.result.profile.name" class="font-medium text-foreground">{{ row.result.profile.name }}</span>
+                        <span v-if="row.result.profile.handle" class="font-mono">@{{ row.result.profile.handle }}</span>
+                        <span v-if="row.result.profile.verified" class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">
+                          {{ t('accountCheck.profile.verified') }}
+                        </span>
+                        <span v-if="row.result.profile.protected" class="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-500">
+                          {{ t('accountCheck.profile.protected') }}
+                        </span>
+                      </div>
+                      <p v-if="row.result.profile.bio" class="whitespace-pre-line break-words">{{ row.result.profile.bio }}</p>
+                      <div
+                        v-if="row.result.profile.followers != null || row.result.profile.following != null || row.result.profile.tweets != null"
+                        class="flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums"
+                      >
+                        <span v-if="row.result.profile.followers != null">{{ t('accountCheck.profile.followers') }} {{ formatCount(row.result.profile.followers) }}</span>
+                        <span v-if="row.result.profile.following != null">{{ t('accountCheck.profile.following') }} {{ formatCount(row.result.profile.following) }}</span>
+                        <span v-if="row.result.profile.tweets != null">{{ t('accountCheck.profile.tweets') }} {{ formatCount(row.result.profile.tweets) }}</span>
+                      </div>
+                      <div v-if="row.result.profile.location || row.result.profile.joined_at" class="flex flex-wrap gap-x-3 gap-y-0.5">
+                        <span v-if="row.result.profile.location">{{ t('accountCheck.profile.location') }} {{ row.result.profile.location }}</span>
+                        <span v-if="row.result.profile.joined_at">{{ t('accountCheck.profile.joined') }} {{ row.result.profile.joined_at }}</span>
+                      </div>
+                      <a
+                        v-if="safeUrl(row.result.profile.website)"
+                        :href="safeUrl(row.result.profile.website)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="block truncate text-primary hover:underline"
+                      >
+                        {{ row.result.profile.website }}
+                      </a>
+                    </div>
                   </div>
                   <button
                     v-if="row.identifier"
@@ -270,6 +304,7 @@ import {
   verifyGuestOrder,
   verifyUserOrders,
   type AccessGrant,
+  type AccountCheckProfile,
   type AccountStatus,
 } from '../api/accountCheck'
 import { useUserAuthStore } from '../stores/userAuth'
@@ -287,7 +322,7 @@ interface Row {
   index: number
   identifier: string | null
   type: string
-  result: { status: RowStatus; detail: string; source: string }
+  result: { status: RowStatus; detail: string; source: string; profile?: AccountCheckProfile | null }
 }
 
 interface Lane {
@@ -645,6 +680,37 @@ async function copyOne(identifier: string) {
   }
 }
 
+function formatCount(value?: number): string {
+  return value == null ? '' : value.toLocaleString()
+}
+
+function safeUrl(raw?: string): string {
+  if (!raw) return ''
+  try {
+    const url = new URL(raw)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : ''
+  } catch {
+    return ''
+  }
+}
+
+function profileSummary(profile?: AccountCheckProfile | null): string {
+  if (!profile) return ''
+  const parts: string[] = []
+  if (profile.name) parts.push(profile.name)
+  if (profile.handle) parts.push(`@${profile.handle}`)
+  if (profile.verified) parts.push(t('accountCheck.profile.verified'))
+  if (profile.protected) parts.push(t('accountCheck.profile.protected'))
+  if (profile.followers != null) parts.push(`${t('accountCheck.profile.followers')} ${formatCount(profile.followers)}`)
+  if (profile.following != null) parts.push(`${t('accountCheck.profile.following')} ${formatCount(profile.following)}`)
+  if (profile.tweets != null) parts.push(`${t('accountCheck.profile.tweets')} ${formatCount(profile.tweets)}`)
+  if (profile.joined_at) parts.push(`${t('accountCheck.profile.joined')} ${profile.joined_at}`)
+  if (profile.location) parts.push(`${t('accountCheck.profile.location')} ${profile.location}`)
+  if (profile.website) parts.push(profile.website)
+  if (profile.bio) parts.push(profile.bio)
+  return parts.join(' | ')
+}
+
 function exportTxt() {
   const list = rows.value
   if (!list.length) return
@@ -659,7 +725,7 @@ function exportTxt() {
       displayIdentifier(row.identifier) || `#${row.index}`,
       statusLabel(row.result.status),
       row.result.source,
-      row.result.detail,
+      [row.result.detail, profileSummary(row.result.profile)].filter(Boolean).join(' | '),
     ].join('\t'),
   )
   const blob = new Blob(['﻿' + [header, ...body].join('\r\n')], { type: 'text/plain;charset=utf-8' })

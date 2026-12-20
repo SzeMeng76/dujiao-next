@@ -14,7 +14,7 @@ type Endpoint struct {
 	Timeout         time.Duration
 	CacheTTL        time.Duration
 	RequirePurchase bool
-	// FetchLayerAPIKey 配置后 Instagram / Reddit 使用 FetchLayer 公开数据接口。
+	// FetchLayerAPIKey 配置后 Instagram / Reddit / X 使用 FetchLayer 公开数据接口。
 	FetchLayerAPIKey string
 }
 

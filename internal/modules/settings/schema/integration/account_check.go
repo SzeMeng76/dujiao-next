@@ -29,7 +29,7 @@ type AccountCheckConfig struct {
 	CacheTTLSeconds int    `json:"cache_ttl_seconds"`
 	// RequirePurchase 开启后，查活接口只对已支付订单的买家开放（订单号 + 邮箱，或登录用户免填）。
 	RequirePurchase bool `json:"require_purchase"`
-	// FetchLayerAPIKey 可选：配置后 Instagram / Reddit 查活走该数据服务，留空则回落到通用上游。
+	// FetchLayerAPIKey 可选：配置后 Instagram / Reddit / X 查活走该数据服务，留空则回落到通用上游。
 	FetchLayerAPIKey string `json:"fetchlayer_api_key"`
 }
 
