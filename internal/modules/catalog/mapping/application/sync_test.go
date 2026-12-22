@@ -609,7 +609,7 @@ func TestSyncProductFromDataUpdatesCostPriceWhenPriceApplyDisabled(t *testing.T)
 	}
 
 	now := time.Now()
-	svc.syncProductFromData(mapping, conn, upProduct, &now, nil, false)
+	svc.syncProductFromData(mapping, conn, upProduct, &now, nil, false, nil)
 
 	if len(skus.updates) != 1 {
 		t.Fatalf("expected 1 sku update, got %d", len(skus.updates))
