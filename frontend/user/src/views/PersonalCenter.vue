@@ -305,6 +305,7 @@
             </Button>
           </div>
           <GiftCardPanel v-else-if="currentSection === 'giftCard'" />
+          <RestockPanel v-else-if="currentSection === 'restock'" />
           <ApiPanel v-else-if="currentSection === 'api'" />
           <OrdersPanel v-else />
         </section>
@@ -328,6 +329,7 @@ import OrdersPanel from './personal/OrdersPanel.vue'
 import TicketsPanel from './personal/TicketsPanel.vue'
 import WalletPanel from './personal/WalletPanel.vue'
 import GiftCardPanel from './personal/GiftCardPanel.vue'
+import RestockPanel from './personal/RestockPanel.vue'
 import AffiliatePanel from './personal/AffiliatePanel.vue'
 import ApiPanel from './personal/ApiPanel.vue'
 import { usePersonalCenter, type PersonalSection } from '../composables/usePersonalCenter'

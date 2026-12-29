@@ -74,6 +74,8 @@ import (
 	reconciliationcontract "github.com/dujiao-next/internal/modules/reconciliation/contract"
 	reseller "github.com/dujiao-next/internal/modules/reseller/application"
 	resellergormstore "github.com/dujiao-next/internal/modules/reseller/infrastructure/gormstore"
+	restockapp "github.com/dujiao-next/internal/modules/restock/application"
+	restockgormstore "github.com/dujiao-next/internal/modules/restock/infrastructure/gormstore"
 	seoguidehttp "github.com/dujiao-next/internal/modules/seoguide/transport/http"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
 	settingscontract "github.com/dujiao-next/internal/modules/settings/contract"
@@ -131,6 +133,7 @@ type Container struct {
 	DashboardRepo          dashboardcontract.Repository
 	AffiliateRepo          affiliatecontract.Store
 	ResellerStore          *resellergormstore.Store
+	RestockStore           *restockgormstore.Store
 	ApiCredentialRepo      apicredentialcontract.Repository
 	SiteConnectionRepo     siteconnectioncontract.Repository
 	ProductMappingRepo     *mappinggormstore.MappingStore
@@ -192,6 +195,7 @@ type Container struct {
 	LogRetentionRunner            *retention.Runner
 	DashboardService              *dashboardapp.Service
 	NotificationService           *notificationapp.Service
+	RestockService                *restockapp.Service
 	AffiliateService              *affiliateapp.Service
 	ResellerDomainResolver        *reseller.DomainResolver
 	ResellerPricingResolver       *orderapp.ResellerPricingResolver

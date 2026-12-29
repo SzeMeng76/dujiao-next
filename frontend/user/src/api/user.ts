@@ -34,3 +34,10 @@ export const userProfileAPI = {
         userApi.post(GOOGLE_REDIRECT_API_PATHS.bindExchange, {}, { credentials: 'include' }),
     unbindGoogle: () => userApi.delete('/me/google/unbind'),
 }
+
+export const restockAPI = {
+    list: () => userApi.get('/me/restock-subscriptions'),
+    subscribe: (data: { product_id: number; sku_id: number }) =>
+        userApi.post('/me/restock-subscriptions', data),
+    unsubscribe: (id: number) => userApi.delete(`/me/restock-subscriptions/${id}`),
+}

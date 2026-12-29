@@ -218,6 +218,7 @@
             <Button as-child size="sm" class="mt-4 rounded-full"><RouterLink to="/reseller">{{ t('resellerConsole.nav.dashboard') }}</RouterLink></Button>
           </div>
           <GiftCardPanel v-else-if="currentSection === 'giftCard'" />
+          <RestockPanel v-else-if="currentSection === 'restock'" />
           <ApiPanel v-else-if="currentSection === 'api'" />
           <OrdersPanel v-else />
         </div>
@@ -238,6 +239,7 @@ import OrdersPanel from '../../views/personal/OrdersPanel.vue'
 import TicketsPanel from '../../views/personal/TicketsPanel.vue'
 import WalletPanel from '../../views/personal/WalletPanel.vue'
 import GiftCardPanel from '../../views/personal/GiftCardPanel.vue'
+import RestockPanel from '../../views/personal/RestockPanel.vue'
 import AffiliatePanel from '../../views/personal/AffiliatePanel.vue'
 import ApiPanel from '../../views/personal/ApiPanel.vue'
 import { usePersonalCenter, type PersonalSection } from '../../composables/usePersonalCenter'

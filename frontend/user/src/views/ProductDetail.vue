@@ -186,6 +186,15 @@
                   {{ t('productDetail.buyNow') }}
                 </Button>
               </div>
+              <Button
+                v-if="showRestockAlert"
+                variant="outline"
+                class="w-full rounded-full font-semibold"
+                :disabled="restockSubmitting"
+                @click="restockSubscriptionId ? unsubscribeRestock() : subscribeRestock()"
+              >
+                {{ restockActionLabel }}
+              </Button>
               <div v-if="canShareAffiliateLink" class="space-y-1">
                 <Button variant="ghost" class="w-full" @click="copyAffiliateLink">
                   <Link2 class="h-4 w-4" /> {{ t('productDetail.copyAffiliateLink') }}
@@ -345,6 +354,7 @@ const {
   isSkuPurchasable, skuDisplayText, skuStockText, skuStockBadgeClass,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
   requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason,
+  restockSubmitting, restockSubscriptionId, showRestockAlert, restockActionLabel, subscribeRestock, unsubscribeRestock,
   categoryName, images,
   backToListTo,
   addToCart, buyNow, goLogin, loadProduct,

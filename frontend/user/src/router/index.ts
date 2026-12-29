@@ -217,6 +217,13 @@ const router = createRouter({
             meta: { requiresUserAuth: true }
         },
         {
+            path: '/me/restock',
+            name: 'personal-center-restock',
+            component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
+            props: { section: 'restock' },
+            meta: { requiresUserAuth: true }
+        },
+        {
             path: '/me/api',
             name: 'personal-center-api',
             component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),

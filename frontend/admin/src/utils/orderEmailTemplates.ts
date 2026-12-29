@@ -7,4 +7,5 @@ export const orderEmailSceneKeys = [
   'refunded',
   'partially_refunded',
   'ticket_reply',
+  'restock_subscription',
 ] as const

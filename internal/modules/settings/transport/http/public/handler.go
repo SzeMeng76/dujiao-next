@@ -30,6 +30,8 @@ type Settings interface {
 	GetConfig(defaults map[string]interface{}) (map[string]interface{}, error)
 	GetWalletRechargeChannelIDs() []uint
 	GetWalletOnlyPayment() bool
+	GetRestockSubscribeEnabled() bool
+	GetRestockSubscribeEmailEnabled() bool
 	GetAffiliateSettingMap() (map[string]interface{}, error)
 	GetSMTPEnabled() bool
 	GetRegistrationEnabled(defaultValue bool) (bool, error)
@@ -169,6 +171,10 @@ func (h *Handler) GetConfig(c *gin.Context) {
 	}
 	if h.settings.GetWalletOnlyPayment() {
 		data["wallet_only_payment"] = true
+	}
+	data["restock_subscribe"] = map[string]interface{}{
+		"enabled":       h.settings.GetRestockSubscribeEnabled(),
+		"email_enabled": h.settings.GetRestockSubscribeEmailEnabled(),
 	}
 
 	if h.captcha != nil {

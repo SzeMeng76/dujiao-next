@@ -36,6 +36,7 @@ import (
 	promotiondomain "github.com/dujiao-next/internal/modules/promotion/domain"
 	reconciliationdomain "github.com/dujiao-next/internal/modules/reconciliation/domain"
 	resellerstore "github.com/dujiao-next/internal/modules/reseller/infrastructure/gormstore"
+	restockdomain "github.com/dujiao-next/internal/modules/restock/domain"
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 	broadcastdomain "github.com/dujiao-next/internal/modules/telegram/broadcast/domain"
@@ -108,6 +109,7 @@ func AutoMigrate() error {
 		&memberleveldomain.MemberLevelPrice{},
 		&memberleveldomain.UserProductPrice{},
 		&contentdomain.Media{},
+		&restockdomain.Subscription{},
 	); err != nil {
 		return err
 	}

@@ -251,6 +251,13 @@
     "skuStockRangePlus": "{min}+ 件",
     "stockUnavailable": "當前商品庫存不足，暫不可購買",
     "stockBelowMinPurchase": "目前庫存不足以滿足該商品的最小購買數量（{count} 件）",
+    "restockSubscribeAction": "到貨時通知我",
+    "restockUnsubscribeAction": "已訂閱到貨提醒（點擊取消）",
+    "restockLoginAction": "登入後訂閱到貨提醒",
+    "restockSubscribed": "已訂閱到貨提醒",
+    "restockUnsubscribed": "已取消到貨提醒",
+    "restockSkuRequired": "請先選擇商品規格",
+    "restockSubscribeFailed": "操作失敗，請稍後重試",
     "addCartStockExceeded": "該規格庫存不足，最多可購買 {count} 件",
     "addCartStockExceededWithCart": "該規格庫存不足，最多可購買 {count} 件（購物車中已有 {cartCount} 件）",
     "addCartLimitExceeded": "當前商品單次最多可購買 {count} 件",
@@ -360,6 +367,7 @@
       "affiliate": "推廣返利",
       "reseller": "分銷中心",
       "giftCard": "禮品卡兌換",
+      "restock": "到貨提醒",
       "api": "API 對接"
     },
     "common": {
@@ -1009,6 +1017,19 @@
         "withdrawAccountRequired": "請輸入提現帳號",
         "withdrawFailed": "提現申請提交失敗，請稍後重試"
       }
+    },
+    "restock": {
+      "title": "到貨提醒",
+      "subtitle": "訂閱售罄商品的補貨提醒，補貨後會在這裡提示你",
+      "loading": "載入中...",
+      "empty": "還沒有訂閱任何到貨提醒",
+      "statusPending": "等待補貨",
+      "statusNotified": "已補貨",
+      "subscribedAt": "訂閱時間：{time}",
+      "buyNow": "去購買",
+      "cancel": "取消訂閱",
+      "canceled": "已取消到貨提醒",
+      "cancelFailed": "取消到貨提醒失敗，請稍後重試"
     },
     "giftCard": {
       "title": "禮品卡兌換",

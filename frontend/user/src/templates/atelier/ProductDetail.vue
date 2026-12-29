@@ -376,6 +376,16 @@
                 </Button>
               </template>
 
+              <Button
+                v-if="showRestockAlert"
+                variant="secondary"
+                class="h-10.5 w-full rounded-[11px] border font-semibold"
+                :disabled="restockSubmitting"
+                @click="restockSubscriptionId ? unsubscribeRestock() : subscribeRestock()"
+              >
+                {{ restockActionLabel }}
+              </Button>
+
               <div v-if="canShareAffiliateLink" class="space-y-1">
                 <Button
                   variant="ghost"
@@ -526,6 +536,7 @@ const {
   isSkuPurchasable, skuDisplayText, skuStockText,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
   requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason,
+  restockSubmitting, restockSubscriptionId, showRestockAlert, restockActionLabel, subscribeRestock, unsubscribeRestock,
   categoryName, images,
   backToListTo,
   addToCart, buyNow, goLogin, loadProduct,

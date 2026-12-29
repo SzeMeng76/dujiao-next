@@ -77,4 +77,5 @@ func (c *Consumer) Register(mux *asynq.ServeMux) {
 	mux.HandleFunc(queue.TaskBotNotify, withPanicRecovery(queue.TaskBotNotify, c.handleBotNotify))
 	mux.HandleFunc(queue.TaskTelegramBroadcast, withPanicRecovery(queue.TaskTelegramBroadcast, c.handleTelegramBroadcast))
 	mux.HandleFunc(queue.TaskTicketMessageEmail, withPanicRecovery(queue.TaskTicketMessageEmail, c.handleTicketMessageEmail))
+	mux.HandleFunc(queue.TaskRestockSubscriptionEmail, withPanicRecovery(queue.TaskRestockSubscriptionEmail, c.handleRestockSubscriptionEmail))
 }

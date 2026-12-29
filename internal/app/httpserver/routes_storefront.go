@@ -24,6 +24,7 @@ import (
 	paymenttransport "github.com/dujiao-next/internal/modules/payment/transport/http"
 	paymentcallbacktransport "github.com/dujiao-next/internal/modules/payment/transport/http/callback"
 	resellertransport "github.com/dujiao-next/internal/modules/reseller/transport/http/user"
+	restockhttp "github.com/dujiao-next/internal/modules/restock/transport/http"
 	publicconfigtransport "github.com/dujiao-next/internal/modules/settings/transport/http/public"
 	ticketorderadapter "github.com/dujiao-next/internal/modules/ticket/infrastructure/orderadapter"
 	ticketproductadapter "github.com/dujiao-next/internal/modules/ticket/infrastructure/productadapter"
@@ -51,6 +52,7 @@ func registerStorefrontRoutes(
 	userApiCredentialHandler *apicredentialtransport.UserHandler,
 	userAuditLogHandler *auditlogtransport.UserHandler,
 	userGiftCardHandler *giftcardtransport.UserHandler,
+	userRestockHandler *restockhttp.Handler,
 	publicMemberLevelHandler *memberleveltransport.PublicHandler,
 	userMemberLevelHandler *memberleveltransport.UserHandler,
 	userProfileHandler *userauthtransport.UserProfileHandler,
@@ -154,6 +156,7 @@ func registerStorefrontRoutes(
 	user.Use(middleware.UserJWTAuthMiddleware(cfg.UserJWT.SecretKey, c.UserStore))
 	{
 		userauthtransport.RegisterUserProfileRoutes(user, userProfileHandler)
+		restockhttp.RegisterUserRoutes(user, userRestockHandler)
 		// 账号查活：已登录用户免填订单号，按名下已支付订单直接验证。
 		accountchecktransport.RegisterUserRoutes(user, accountCheckHandler)
 		auditlogtransport.RegisterUserRoutes(user, userAuditLogHandler)

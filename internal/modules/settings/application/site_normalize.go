@@ -53,6 +53,16 @@ func normalizeSiteSetting(value map[string]interface{}) jsonmap.JSON {
 	normalized[constants.SettingFieldStorefrontTemplate] = normalizeStorefrontTemplate(value[constants.SettingFieldStorefrontTemplate])
 	normalized[constants.SettingFieldHomeCategoryLimit] = normalizeHomeCategoryLimit(value[constants.SettingFieldHomeCategoryLimit])
 	normalized[constants.SettingFieldSiteDefaultTheme] = normalizeSiteDefaultTheme(value[constants.SettingFieldSiteDefaultTheme])
+	if raw, ok := value[constants.SettingFieldRestockSubscribeEnabled]; ok && raw != nil {
+		normalized[constants.SettingFieldRestockSubscribeEnabled] = settingsvalue.ParseBool(raw)
+	} else {
+		normalized[constants.SettingFieldRestockSubscribeEnabled] = true
+	}
+	if raw, ok := value[constants.SettingFieldRestockSubscribeEmailEnabled]; ok && raw != nil {
+		normalized[constants.SettingFieldRestockSubscribeEmailEnabled] = settingsvalue.ParseBool(raw)
+	} else {
+		normalized[constants.SettingFieldRestockSubscribeEmailEnabled] = false
+	}
 
 	if raw, ok := value["languages"]; ok {
 		normalized["languages"] = normalizeSiteLanguages(raw)

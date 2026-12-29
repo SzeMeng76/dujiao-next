@@ -48,6 +48,7 @@ import (
 	notificationtransport "github.com/dujiao-next/internal/modules/notification/transport/http"
 	procurementtransport "github.com/dujiao-next/internal/modules/procurement/transport/http"
 	promotiontransport "github.com/dujiao-next/internal/modules/promotion/transport/http"
+	restockhttp "github.com/dujiao-next/internal/modules/restock/transport/http"
 	seoguidehttp "github.com/dujiao-next/internal/modules/seoguide/transport/http"
 	settingstransport "github.com/dujiao-next/internal/modules/settings/transport/http"
 	sitemapbrand "github.com/dujiao-next/internal/modules/sitemap/infrastructure/settingsbrand"
@@ -159,6 +160,7 @@ func SetupRouter(cfg *config.Config, c *container.Container) *gin.Engine {
 	adminCouponHandler := coupontransport.NewAdminHandler(c.CouponAdminService)
 	adminGiftCardHandler := giftcardtransport.NewAdminHandler(c.GiftCardService)
 	userGiftCardHandler := giftcardtransport.NewUserHandler(c.GiftCardService, captchaVerifier)
+	userRestockHandler := restockhttp.NewHandler(c.RestockService)
 	channelGiftCardHandler := giftcardtransport.NewChannelHandler(
 		c.GiftCardService,
 		channeluserwiring.NewSimpleProvisioner(c.UserAuthService),
@@ -288,7 +290,7 @@ func SetupRouter(cfg *config.Config, c *container.Container) *gin.Engine {
 		c.Header("X-Robots-Tag", "noindex")
 		c.Next()
 	})
-	registerStorefrontRoutes(apiV1, cfg, c, publicContentHandler, publicCatalogHandler, publicCategoryHandler, userResellerHandler, userResellerProductSettingHandler, userResellerFinanceHandler, userResellerOrderHandler, userApiCredentialHandler, userAuditLogHandler, userGiftCardHandler, publicMemberLevelHandler, userMemberLevelHandler, userProfileHandler, userEmailHandler, userPasswordHandler, userUpgradeHandler, userVerifyHandler, userTelegramOIDCHandler, userTelegramHandler, userGoogleHandler, userLoginHandler, user2FAHandler, userInviteHandler, publicConfigHandler, userCartHandler, userOrderHandler, guestOrderHandler, orderPreviewHandler, orderCreateHandler, paymentLatestHandler, paymentWriteHandler, userWalletHandler, redisClient, loginRule, guestReadRule, guestWriteRule, guestLookupRule, giftCardRedeemRule)
+	registerStorefrontRoutes(apiV1, cfg, c, publicContentHandler, publicCatalogHandler, publicCategoryHandler, userResellerHandler, userResellerProductSettingHandler, userResellerFinanceHandler, userResellerOrderHandler, userApiCredentialHandler, userAuditLogHandler, userGiftCardHandler, userRestockHandler, publicMemberLevelHandler, userMemberLevelHandler, userProfileHandler, userEmailHandler, userPasswordHandler, userUpgradeHandler, userVerifyHandler, userTelegramOIDCHandler, userTelegramHandler, userGoogleHandler, userLoginHandler, user2FAHandler, userInviteHandler, publicConfigHandler, userCartHandler, userOrderHandler, guestOrderHandler, orderPreviewHandler, orderCreateHandler, paymentLatestHandler, paymentWriteHandler, userWalletHandler, redisClient, loginRule, guestReadRule, guestWriteRule, guestLookupRule, giftCardRedeemRule)
 	registerUpstreamRoutes(r, apiV1, c, upstreamHandler, redisClient, upstreamAPIRule, callbackRule)
 	registerChannelRoutes(apiV1, c, channelHandler, channelMemberLevelHandler, channelGiftCardHandler, channelAffiliateHandler, channelTelegramBotHandler, channelWalletHandler, redisClient, channelAPIRule)
 	registerPaymentCallbackRoutes(apiV1, paymentCallbackHandler, paymentWebhookHandler, paymentWriteHandler, paymentEpayRedirectHandler, redisClient, callbackRule)

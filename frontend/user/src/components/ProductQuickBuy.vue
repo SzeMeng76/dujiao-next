@@ -292,13 +292,21 @@
             >
               {{ t('quickBuy.loginToBuy') }}
             </Button>
-            <div v-else-if="isSoldOut(product)" class="flex gap-3">
+            <div v-else-if="isSoldOut(product) || (selectedSku && !isSkuPurchasable(selectedSku))" class="flex gap-3">
               <Button
                 variant="secondary"
                 class="flex-1 py-3 h-auto min-h-[44px] rounded-xl text-sm font-semibold"
                 @click="goToDetail"
               >
                 {{ t('quickBuy.viewDetail') }}
+              </Button>
+              <Button
+                v-if="showRestockAlert"
+                class="flex-1 py-3 h-auto min-h-[44px] rounded-xl text-sm font-semibold"
+                :disabled="restockSubmitting"
+                @click="restockSubscriptionId ? unsubscribeRestock() : subscribeRestock()"
+              >
+                {{ restockActionLabel }}
               </Button>
             </div>
             <div v-else class="flex gap-3">
@@ -339,6 +347,7 @@ import { useUserProfileStore } from '../stores/userProfile'
 import { getFirstImageUrl, getImageUrl } from '../utils/image'
 import { normalizeSkuId, buildSkuDisplayText } from '../utils/sku'
 import { normalizeAutoStock, resolveSkuAvailableStock, resolveSkuStockDisplay, type PublicStockDisplay } from '../utils/publicStock'
+import { restockAPI } from '../api'
 import { useLocalized, useProductLabels } from '../composables/useProduct'
 import { toast } from '../composables/useToast'
 import { X, Image as ImageIcon, Tag, Minus, Plus, ShoppingCart } from 'lucide-vue-next'
@@ -383,6 +392,11 @@ const {
 const selectedSkuId = ref(0)
 const quantity = ref(1)
 const purchaseWarning = ref('')
+
+// 到货提醒订阅（登录用户 + 按 SKU）
+const restockEnabled = computed(() => appStore.config?.restock_subscribe?.enabled !== false)
+const restockSubscriptions = ref<any[]>([])
+const restockSubmitting = ref(false)
 
 const productTitle = computed(() => getLocalizedText(props.product?.title))
 const productDescription = computed(() => getLocalizedText(props.product?.description))
@@ -586,6 +600,81 @@ const syncSelectedSku = () => {
   selectedSkuId.value = normalizeSkuId(rows[0]?.id)
 }
 
+const restockSubscriptionId = computed(() => {
+  if (!props.product || !selectedSkuId.value) return 0
+  const found = restockSubscriptions.value.find((item: any) =>
+    Number(item?.product_id) === Number(props.product?.id) &&
+    Number(item?.sku_id) === Number(selectedSkuId.value) &&
+    item?.status === 'pending',
+  )
+  return found ? Number(found.id) : 0
+})
+
+const showRestockAlert = computed(() => {
+  if (!restockEnabled.value || !props.product || !selectedSku.value) return false
+  if (isSoldOut(props.product)) return true
+  return !isSkuPurchasable(selectedSku.value)
+})
+
+const restockActionLabel = computed(() => {
+  if (!userAuthStore.isAuthenticated) return t('productDetail.restockLoginAction')
+  return restockSubscriptionId.value
+    ? t('productDetail.restockUnsubscribeAction')
+    : t('productDetail.restockSubscribeAction')
+})
+
+const loadRestockSubscriptions = async () => {
+  if (!restockEnabled.value || !userAuthStore.isAuthenticated) {
+    restockSubscriptions.value = []
+    return
+  }
+  try {
+    const response = await restockAPI.list()
+    const payload = response?.data?.data
+    restockSubscriptions.value = Array.isArray(payload?.items) ? payload.items : []
+  } catch {
+    restockSubscriptions.value = []
+  }
+}
+
+const subscribeRestock = async () => {
+  if (!props.product || restockSubmitting.value) return
+  if (!userAuthStore.isAuthenticated) {
+    goLogin()
+    return
+  }
+  const skuId = selectedSkuId.value
+  if (!skuId) {
+    toast.error(t('productDetail.restockSkuRequired'))
+    return
+  }
+  restockSubmitting.value = true
+  try {
+    await restockAPI.subscribe({ product_id: Number(props.product.id), sku_id: Number(skuId) })
+    toast.success(t('productDetail.restockSubscribed'))
+    await loadRestockSubscriptions()
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : t('productDetail.restockSubscribeFailed'))
+  } finally {
+    restockSubmitting.value = false
+  }
+}
+
+const unsubscribeRestock = async () => {
+  const id = restockSubscriptionId.value
+  if (!id || restockSubmitting.value) return
+  restockSubmitting.value = true
+  try {
+    await restockAPI.unsubscribe(id)
+    toast.success(t('productDetail.restockUnsubscribed'))
+    await loadRestockSubscriptions()
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : t('productDetail.restockSubscribeFailed'))
+  } finally {
+    restockSubmitting.value = false
+  }
+}
+
 // Reset state when product changes or drawer opens
 watch(() => [props.product, props.visible], () => {
   if (props.visible && props.product) {
@@ -593,6 +682,7 @@ watch(() => [props.product, props.visible], () => {
     quantity.value = effectiveMin.value
     syncSelectedSku()
     ensureMemberLevels()
+    void loadRestockSubscriptions()
   }
 }, { immediate: true })
 

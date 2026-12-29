@@ -1,7 +1,7 @@
 import { computed, onMounted, ref, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Banknote, Home, ShoppingBag, Wallet, Gift, ShieldCheck, UserCircle, Megaphone, Key, MessageSquare } from 'lucide-vue-next'
+import { Banknote, Bell, Home, ShoppingBag, Wallet, Gift, ShieldCheck, UserCircle, Megaphone, Key, MessageSquare } from 'lucide-vue-next'
 import { orderStatusLabel, orderStatusVariant } from '../utils/status'
 import type { PageAlert } from '../utils/alerts'
 import { useAppStore } from '../stores/app'
@@ -11,7 +11,7 @@ import { useLocalized } from './useProduct'
 import { formatSkuSpecValues } from '../utils/sku'
 import { filterVisiblePersonalSections } from '../utils/tenantFeature'
 
-export type PersonalSection = 'overview' | 'profile' | 'security' | 'orders' | 'ticket' | 'wallet' | 'giftCard' | 'affiliate' | 'reseller' | 'api'
+export type PersonalSection = 'overview' | 'profile' | 'security' | 'orders' | 'ticket' | 'wallet' | 'giftCard' | 'restock' | 'affiliate' | 'reseller' | 'api'
 
 export interface PersonalSectionItem {
   key: PersonalSection
@@ -36,6 +36,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
     { key: 'affiliate', label: 'personalCenter.tabs.affiliate', icon: Megaphone },
     { key: 'reseller', label: 'personalCenter.tabs.reseller', icon: Banknote },
     { key: 'giftCard', label: 'personalCenter.tabs.giftCard', icon: Gift },
+    { key: 'restock', label: 'personalCenter.tabs.restock', icon: Bell },
     { key: 'security', label: 'personalCenter.tabs.security', icon: ShieldCheck },
     { key: 'api', label: 'personalCenter.tabs.api', icon: Key },
     { key: 'profile', label: 'personalCenter.tabs.profile', icon: UserCircle },
@@ -51,6 +52,7 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
     affiliate: '/me/affiliate',
     reseller: '/me/reseller',
     giftCard: '/me/gift-cards',
+    restock: '/me/restock',
     api: '/me/api',
   }
 

@@ -30,6 +30,7 @@ interface OrderEmailTemplateData {
     refunded: OrderEmailSceneTemplate
     partially_refunded: OrderEmailSceneTemplate
     ticket_reply: OrderEmailSceneTemplate
+    restock_subscription: OrderEmailSceneTemplate
   }
   guest_tip: Record<SupportedLanguage, string>
 }
@@ -76,6 +77,7 @@ const form = reactive({
     refunded: createSceneTemplate(),
     partially_refunded: createSceneTemplate(),
     ticket_reply: createSceneTemplate(),
+    restock_subscription: createSceneTemplate(),
   },
   guest_tip: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' } as Record<SupportedLanguage, string>,
 })

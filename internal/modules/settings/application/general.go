@@ -412,6 +412,31 @@ func (s *Service) GetWalletOnlyPayment() bool {
 	return settingsvalue.ParseBool(raw)
 }
 
+// GetRestockSubscribeEnabled 获取到货提醒功能总开关，未配置时默认开启。
+func (s *Service) GetRestockSubscribeEnabled() bool {
+	return s.getSiteConfigBool(constants.SettingFieldRestockSubscribeEnabled, true)
+}
+
+// GetRestockSubscribeEmailEnabled 获取到货提醒邮件渠道开关，未配置时默认关闭。
+func (s *Service) GetRestockSubscribeEmailEnabled() bool {
+	return s.getSiteConfigBool(constants.SettingFieldRestockSubscribeEmailEnabled, false)
+}
+
+func (s *Service) getSiteConfigBool(field string, fallback bool) bool {
+	if s == nil {
+		return fallback
+	}
+	value, err := s.GetByKey(constants.SettingKeySiteConfig)
+	if err != nil || value == nil {
+		return fallback
+	}
+	raw, ok := value[field]
+	if !ok || raw == nil {
+		return fallback
+	}
+	return settingsvalue.ParseBool(raw)
+}
+
 // GetPaymentFeeConfig 获取支付手续费与旧订单兼容配置。
 func (s *Service) GetPaymentFeeConfig() PaymentFeeConfig {
 	fallback := DefaultPaymentFeeConfig()

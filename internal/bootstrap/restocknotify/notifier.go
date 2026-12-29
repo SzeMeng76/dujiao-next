@@ -15,16 +15,30 @@ import (
 	"github.com/dujiao-next/internal/shared/jsonmap"
 )
 
+// SubscriptionNotifier 是到货提醒订阅的补货触发端口。
+type SubscriptionNotifier interface {
+	NotifyRestock(productID, skuID uint) (int, error)
+}
+
 // Notifier 封装补货通知所需依赖，供卡密入库、人工库存增加等场景复用。
 // 供 cardsecret 与 catalog/product 两个模块共同依赖，避免逻辑重复。
 type Notifier struct {
 	notificationSvc *notificationapp.Service
 	settingService  *settingsapp.Service
+	subscriptions   SubscriptionNotifier
 }
 
 // New 创建补货通知器。notificationSvc 为 nil 时，NotifyRestock 静默跳过。
 func New(notificationSvc *notificationapp.Service, settingService *settingsapp.Service) *Notifier {
 	return &Notifier{notificationSvc: notificationSvc, settingService: settingService}
+}
+
+// SetSubscriptionNotifier 注入到货提醒订阅服务。
+func (n *Notifier) SetSubscriptionNotifier(notifier SubscriptionNotifier) {
+	if n == nil {
+		return
+	}
+	n.subscriptions = notifier
 }
 
 // NotifyRestock 在商品补货时投递补货通知事件。
@@ -101,6 +115,18 @@ func (n *Notifier) NotifyRestock(product *productdomain.Product, sku *productdom
 			"product_slug", product.Slug,
 			"error", err,
 		)
+	}
+
+	// 到货提醒订阅只按具体 SKU 通知：商品级人工库存增加由 productwrite 在
+	// 对比 SKU 前后库存后单独触发，避免多规格商品误通知其他 SKU 的订阅者。
+	if n.subscriptions != nil && sku != nil {
+		if _, err := n.subscriptions.NotifyRestock(product.ID, sku.ID); err != nil {
+			logger.Warnw("restock_subscription_notify_failed",
+				"product_id", product.ID,
+				"sku_id", sku.ID,
+				"error", err,
+			)
+		}
 	}
 }
 

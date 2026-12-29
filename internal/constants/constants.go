@@ -430,6 +430,7 @@ const (
 	TaskBotNotify                   = "bot:notify"
 	TaskTelegramBroadcast           = "telegram:broadcast"
 	TaskTicketMessageEmail          = "ticket:message_email"
+	TaskRestockSubscriptionEmail    = "restock:subscription_email"
 )
 
 // Telegram Bot 群发常量
@@ -517,6 +518,9 @@ const (
 	SettingFieldPaymentExpireMinutes   = "payment_expire_minutes"
 	SettingFieldHomeCategoryLimit      = "home_category_limit"
 	SettingFieldSiteDefaultTheme       = "default_theme"
+
+	SettingFieldRestockSubscribeEnabled      = "restock_subscribe_enabled"
+	SettingFieldRestockSubscribeEmailEnabled = "restock_subscribe_email_enabled"
 
 	SettingKeyNavConfig = "nav_config"
 

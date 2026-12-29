@@ -3,7 +3,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useHead } from '@unhead/vue'
 import { useAppStore } from '../stores/app'
-import { productAPI } from '../api'
+import { productAPI, restockAPI } from '../api'
 import { getImageUrl } from '../utils/image'
 import { useCartStore } from '../stores/cart'
 import { useBuyNowStore } from '../stores/buyNow'
@@ -75,6 +75,11 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
   const selectedSkuId = ref(0)
   const quantity = ref(1)
   const purchaseWarning = ref('')
+
+  // 到货提醒订阅（登录用户 + 按 SKU）
+  const restockEnabled = computed(() => appStore.config?.restock_subscribe?.enabled !== false)
+  const restockSubscriptions = ref<any[]>([])
+  const restockSubmitting = ref(false)
 
   const activeSkus = computed(() => {
     const rows = Array.isArray(product.value?.skus) ? product.value.skus : []
@@ -334,6 +339,89 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     if (canPurchase.value) return ''
     return t('productDetail.stockUnavailable')
   })
+
+  const restockSubscriptionId = computed(() => {
+    if (!product.value || !selectedSkuId.value) return 0
+    const found = restockSubscriptions.value.find((item: any) =>
+      Number(item?.product_id) === Number(product.value?.id) &&
+      Number(item?.sku_id) === Number(selectedSkuId.value) &&
+      item?.status === 'pending',
+    )
+    return found ? Number(found.id) : 0
+  })
+
+  const isSelectedSkuSoldOut = computed(() => {
+    if (!product.value) return false
+    if (product.value.is_sold_out || product.value.stock_status === 'out_of_stock') return true
+    if (selectedSku.value && !isSkuPurchasable(selectedSku.value)) return true
+    return false
+  })
+
+  const showRestockAlert = computed(() =>
+    restockEnabled.value &&
+    !!product.value &&
+    !!selectedSku.value &&
+    isSelectedSkuSoldOut.value,
+  )
+
+  const restockActionLabel = computed(() => {
+    if (!userAuthStore.isAuthenticated) return t('productDetail.restockLoginAction')
+    return restockSubscriptionId.value
+      ? t('productDetail.restockUnsubscribeAction')
+      : t('productDetail.restockSubscribeAction')
+  })
+
+  const loadRestockSubscriptions = async () => {
+    if (!restockEnabled.value || !userAuthStore.isAuthenticated) {
+      restockSubscriptions.value = []
+      return
+    }
+    try {
+      const response = await restockAPI.list()
+      const payload = response?.data?.data
+      restockSubscriptions.value = Array.isArray(payload?.items) ? payload.items : []
+    } catch {
+      restockSubscriptions.value = []
+    }
+  }
+
+  const subscribeRestock = async () => {
+    if (!product.value || restockSubmitting.value) return
+    if (!userAuthStore.isAuthenticated) {
+      goLogin()
+      return
+    }
+    const skuId = selectedSkuId.value
+    if (!skuId) {
+      toast.error(t('productDetail.restockSkuRequired'))
+      return
+    }
+    restockSubmitting.value = true
+    try {
+      await restockAPI.subscribe({ product_id: Number(product.value.id), sku_id: Number(skuId) })
+      toast.success(t('productDetail.restockSubscribed'))
+      await loadRestockSubscriptions()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('productDetail.restockSubscribeFailed'))
+    } finally {
+      restockSubmitting.value = false
+    }
+  }
+
+  const unsubscribeRestock = async () => {
+    const id = restockSubscriptionId.value
+    if (!id || restockSubmitting.value) return
+    restockSubmitting.value = true
+    try {
+      await restockAPI.unsubscribe(id)
+      toast.success(t('productDetail.restockUnsubscribed'))
+      await loadRestockSubscriptions()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('productDetail.restockSubscribeFailed'))
+    } finally {
+      restockSubmitting.value = false
+    }
+  }
   const categoryName = computed(() => {
     const category = product.value?.category?.name
     return category ? getLocalizedText(category) : ''
@@ -677,6 +765,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
   onMounted(() => {
     loadProduct()
     ensureMemberLevels()
+    void loadRestockSubscriptions()
   })
 
   watch(userMemberLevelId, () => {
@@ -685,6 +774,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
 
   watch(() => userAuthStore.user?.id, () => {
     ensureMemberLevels()
+    void loadRestockSubscriptions()
   })
 
   watch(
@@ -734,6 +824,9 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
     // 购买能力
     purchaseType, requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason,
+    // 到货提醒
+    restockEnabled, restockSubmitting, restockSubscriptionId, showRestockAlert, restockActionLabel,
+    subscribeRestock, unsubscribeRestock,
     categoryName, images,
     backToListTo,
     // 动作

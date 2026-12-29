@@ -251,6 +251,13 @@
     "skuStockRangePlus": "{min}+ left",
     "stockUnavailable": "This product is currently out of stock and cannot be purchased",
     "stockBelowMinPurchase": "Available stock is below the minimum purchase quantity ({count})",
+    "restockSubscribeAction": "Notify me when restocked",
+    "restockUnsubscribeAction": "Restock alert subscribed (click to cancel)",
+    "restockLoginAction": "Log in to subscribe to restock alerts",
+    "restockSubscribed": "Restock alert subscribed",
+    "restockUnsubscribed": "Restock alert canceled",
+    "restockSkuRequired": "Please select a product variant first",
+    "restockSubscribeFailed": "Something went wrong, please try again later",
     "addCartStockExceeded": "Insufficient stock for this SKU. You can purchase up to {count}",
     "addCartStockExceededWithCart": "Insufficient stock for this SKU. You can purchase up to {count} ({cartCount} already in cart)",
     "addCartLimitExceeded": "This product can be purchased up to {count} per order",
@@ -360,6 +367,7 @@
       "affiliate": "Affiliate",
       "reseller": "Reseller Center",
       "giftCard": "Gift Card",
+      "restock": "Restock Alerts",
       "api": "API Integration"
     },
     "common": {
@@ -1009,6 +1017,19 @@
         "withdrawAccountRequired": "Please enter withdraw account",
         "withdrawFailed": "Failed to submit withdraw request, please try again later"
       }
+    },
+    "restock": {
+      "title": "Restock Alerts",
+      "subtitle": "Subscribe to restock alerts for sold-out items; we'll remind you here when they are back",
+      "loading": "Loading...",
+      "empty": "You haven't subscribed to any restock alerts yet",
+      "statusPending": "Waiting for restock",
+      "statusNotified": "Back in stock",
+      "subscribedAt": "Subscribed at: {time}",
+      "buyNow": "Buy now",
+      "cancel": "Cancel",
+      "canceled": "Restock alert canceled",
+      "cancelFailed": "Failed to cancel the restock alert, please try again later"
     },
     "giftCard": {
       "title": "Gift Card Redeem",

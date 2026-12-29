@@ -40,6 +40,9 @@ import (
 	reconciliationprocurement "github.com/dujiao-next/internal/modules/reconciliation/infrastructure/procurementreader"
 	reconciliationqueue "github.com/dujiao-next/internal/modules/reconciliation/infrastructure/queueadapter"
 	reconciliationupstream "github.com/dujiao-next/internal/modules/reconciliation/infrastructure/upstreamreader"
+	restockapp "github.com/dujiao-next/internal/modules/restock/application"
+	restockproductadapter "github.com/dujiao-next/internal/modules/restock/infrastructure/productadapter"
+	restockqueueadapter "github.com/dujiao-next/internal/modules/restock/infrastructure/queueadapter"
 	siteconnectionapp "github.com/dujiao-next/internal/modules/siteconnection/application"
 	broadcastapp "github.com/dujiao-next/internal/modules/telegram/broadcast/application"
 	notifyapp "github.com/dujiao-next/internal/modules/telegram/notify/application"
@@ -81,9 +84,17 @@ func (c *Container) initIntegrationServices() {
 		telegramNotifySenderAdapter{svc: telegramNotifyService},
 		notificationfeishu.New(),
 	)
+	c.RestockService = restockapp.NewService(
+		c.RestockStore,
+		restockproductadapter.New(c.ProductRepo),
+		restocknotify.NewSettingsAdapter(c.SettingService),
+		restockqueueadapter.New(c.QueueClient),
+	)
 	restockNotifier := restocknotify.New(c.NotificationService, c.SettingService)
+	restockNotifier.SetSubscriptionNotifier(c.RestockService)
 	c.CardSecretService.SetRestockNotifier(restockNotifier)
 	c.ProductWriteService.SetRestockNotifier(restockNotifier)
+	c.ProductWriteService.SetRestockSubscriptionNotifier(c.RestockService)
 	// 提现申请通知：走普通通知事件（与订单通知同一路径，发到通知中心收件人），
 	// 不是补货广播。两个模块共用同一个通知器实例。
 	withdrawNotifier := resellernotify.New(c.NotificationService, c.UserStore, c.SettingService)

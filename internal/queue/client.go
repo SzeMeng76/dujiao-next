@@ -87,6 +87,31 @@ func (c *Client) EnqueueTicketMessageEmail(payload TicketMessageEmailPayload, op
 	return err
 }
 
+// EnqueueRestockSubscriptionEmail 推送到货提醒订阅邮件任务。
+// 由调用方按订阅顺序传入 delay，实现按秒错开的限速发送。
+func (c *Client) EnqueueRestockSubscriptionEmail(payload RestockSubscriptionEmailPayload, delay time.Duration) error {
+	if !c.Enabled() {
+		return nil
+	}
+	task, err := NewRestockSubscriptionEmailTask(payload)
+	if err != nil {
+		return err
+	}
+	if delay < 0 {
+		delay = 0
+	}
+	options := []asynq.Option{
+		asynq.Queue(c.defaultQueue),
+		asynq.MaxRetry(3),
+		asynq.Retention(24 * time.Hour),
+	}
+	if delay > 0 {
+		options = append(options, asynq.ProcessIn(delay))
+	}
+	_, err = c.client.Enqueue(task, options...)
+	return err
+}
+
 // EnqueueWalletRechargeRefundEmail 使用与订单邮件相同的队列及重试策略推送充值退款通知。
 func (c *Client) EnqueueWalletRechargeRefundEmail(payload WalletRechargeRefundEmailPayload) error {
 	if !c.Enabled() {

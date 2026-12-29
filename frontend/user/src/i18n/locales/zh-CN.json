@@ -287,6 +287,7 @@
       "affiliate": "推广返利",
       "reseller": "分销中心",
       "giftCard": "礼品卡兑换",
+      "restock": "到货提醒",
       "api": "API 对接"
     },
     "common": {
@@ -936,6 +937,19 @@
         "withdrawAccountRequired": "请输入提现账号",
         "withdrawFailed": "提现申请提交失败，请稍后重试"
       }
+    },
+    "restock": {
+      "title": "到货提醒",
+      "subtitle": "订阅售罄商品的补货提醒，补货后在这里提示你",
+      "loading": "加载中...",
+      "empty": "还没有订阅任何到货提醒",
+      "statusPending": "等待补货",
+      "statusNotified": "已补货",
+      "subscribedAt": "订阅时间：{time}",
+      "buyNow": "去购买",
+      "cancel": "取消订阅",
+      "canceled": "已取消到货提醒",
+      "cancelFailed": "取消到货提醒失败，请稍后重试"
     },
     "giftCard": {
       "title": "礼品卡兑换",
@@ -1997,6 +2011,13 @@
     "skuStockRangePlus": "{min}+ 件",
     "stockUnavailable": "当前商品库存不足，暂不可购买",
     "stockBelowMinPurchase": "当前库存不足以满足该商品的最小购买数量（{count} 件）",
+    "restockSubscribeAction": "到货时通知我",
+    "restockUnsubscribeAction": "已订阅到货提醒（点击取消）",
+    "restockLoginAction": "登录后订阅到货提醒",
+    "restockSubscribed": "已订阅到货提醒",
+    "restockUnsubscribed": "已取消到货提醒",
+    "restockSkuRequired": "请先选择商品规格",
+    "restockSubscribeFailed": "操作失败，请稍后重试",
     "addCartStockExceeded": "该规格库存不足，最多可购买 {count} 件",
     "addCartStockExceededWithCart": "该规格库存不足，最多可购买 {count} 件（购物车中已有 {cartCount} 件）",
     "addCartLimitExceeded": "当前商品单次最多可购买 {count} 件",

@@ -44,6 +44,8 @@ const (
 	TaskTelegramBroadcast = constants.TaskTelegramBroadcast
 	// TaskTicketMessageEmail 工单新消息邮件通知任务
 	TaskTicketMessageEmail = constants.TaskTicketMessageEmail
+	// TaskRestockSubscriptionEmail 到货提醒订阅邮件任务
+	TaskRestockSubscriptionEmail = constants.TaskRestockSubscriptionEmail
 )
 
 // WalletRechargeRefundEmailPayload 钱包充值退款邮件载荷，退款流水用于定位本次退款金额与备注。
@@ -301,4 +303,19 @@ func NewTicketMessageEmailTask(payload TicketMessageEmailPayload) (*asynq.Task, 
 		return nil, err
 	}
 	return asynq.NewTask(TaskTicketMessageEmail, body), nil
+}
+
+// RestockSubscriptionEmailPayload 到货提醒订阅邮件任务载荷。
+// 仅携带订阅 ID，消费侧按最新数据读取用户、商品与模板。
+type RestockSubscriptionEmailPayload struct {
+	SubscriptionID uint `json:"subscription_id"`
+}
+
+// NewRestockSubscriptionEmailTask 创建到货提醒订阅邮件任务。
+func NewRestockSubscriptionEmailTask(payload RestockSubscriptionEmailPayload) (*asynq.Task, error) {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	return asynq.NewTask(TaskRestockSubscriptionEmail, body), nil
 }

@@ -48,6 +48,7 @@ type OrderEmailTemplatesSetting struct {
 	PartiallyRefunded    OrderEmailSceneTemplate `json:"partially_refunded"`
 	TicketReply          OrderEmailSceneTemplate `json:"ticket_reply"`
 	Replaced             OrderEmailSceneTemplate `json:"replaced"`
+	RestockSubscription  OrderEmailSceneTemplate `json:"restock_subscription"`
 }
 
 // OrderEmailTemplateSetting 订单邮件模板配置
@@ -96,6 +97,7 @@ type OrderEmailTemplatesPatch struct {
 	PartiallyRefunded    *OrderEmailSceneTemplatePatch `json:"partially_refunded"`
 	TicketReply          *OrderEmailSceneTemplatePatch `json:"ticket_reply"`
 	Replaced             *OrderEmailSceneTemplatePatch `json:"replaced"`
+	RestockSubscription  *OrderEmailSceneTemplatePatch `json:"restock_subscription"`
 }
 
 // OrderEmailTemplateSettingPatch 订单邮件模板配置补丁
@@ -223,6 +225,20 @@ func DefaultOrderEmailTemplateSetting() OrderEmailTemplateSetting {
 					Body:    "Order No: {{order_no}}\nStatus: {{status}}\nAmount: {{amount}} {{currency}}\n\nThe administrator has replaced your card secrets. The delivery content below is the latest; please stop using the old ones:\n{{fulfillment_info}}\n\nUsage instructions:\n{{instructions}}\n\n{{site_name}}'s Site URL: {{site_url}}",
 				},
 			},
+			RestockSubscription: OrderEmailSceneTemplate{
+				ZHCN: OrderEmailLocalizedTemplate{
+					Subject: "您订阅的商品 {{product_title}} 已补货",
+					Body:    "您好，\n\n您订阅到货提醒的商品「{{product_title}}」{{sku_title}} 已补货，现在可以购买了：\n{{product_url}}\n\n如不想再收到该商品的补货提醒，可登录 {{site_name}} 在个人中心取消订阅。",
+				},
+				ZHTW: OrderEmailLocalizedTemplate{
+					Subject: "您訂閱的商品 {{product_title}} 已補貨",
+					Body:    "您好，\n\n您訂閱到貨提醒的商品「{{product_title}}」{{sku_title}} 已補貨，現在可以購買了：\n{{product_url}}\n\n如不想再收到該商品的補貨提醒，可登入 {{site_name}} 在個人中心取消訂閱。",
+				},
+				ENUS: OrderEmailLocalizedTemplate{
+					Subject: "The item you subscribed to, {{product_title}}, is back in stock",
+					Body:    "Hello,\n\nThe item you subscribed to, \"{{product_title}}\" {{sku_title}}, is back in stock and available now:\n{{product_url}}\n\nIf you no longer want restock alerts for this item, you can cancel the subscription in your account on {{site_name}}.",
+				},
+			},
 		},
 		GuestTip: OrderEmailGuestTip{
 			ZHCN: "游客订单可使用下单邮箱与订单密码在网站查询订单详情。",
@@ -249,6 +265,7 @@ func NormalizeOrderEmailTemplateSetting(setting OrderEmailTemplateSetting) Order
 	setting.Templates.PartiallyRefunded = normalizeOrderEmailSceneTemplate(setting.Templates.PartiallyRefunded)
 	setting.Templates.TicketReply = normalizeOrderEmailSceneTemplate(setting.Templates.TicketReply)
 	setting.Templates.Replaced = normalizeOrderEmailSceneTemplate(setting.Templates.Replaced)
+	setting.Templates.RestockSubscription = normalizeOrderEmailSceneTemplate(setting.Templates.RestockSubscription)
 	setting.GuestTip.ZHCN = strings.TrimSpace(setting.GuestTip.ZHCN)
 	setting.GuestTip.ZHTW = strings.TrimSpace(setting.GuestTip.ZHTW)
 	setting.GuestTip.ENUS = strings.TrimSpace(setting.GuestTip.ENUS)
@@ -279,6 +296,7 @@ func ValidateOrderEmailTemplateSetting(setting OrderEmailTemplateSetting) error 
 		setting.Templates.PartiallyRefunded,
 		setting.Templates.TicketReply,
 		setting.Templates.Replaced,
+		setting.Templates.RestockSubscription,
 	}
 	for _, scene := range scenes {
 		locales := []OrderEmailLocalizedTemplate{scene.ZHCN, scene.ZHTW, scene.ENUS}
@@ -306,6 +324,7 @@ func EncodeOrderEmailTemplateSetting(setting OrderEmailTemplateSetting) jsonmap.
 			"partially_refunded":     orderEmailSceneTemplateToMap(normalized.Templates.PartiallyRefunded),
 			"ticket_reply":           orderEmailSceneTemplateToMap(normalized.Templates.TicketReply),
 			"replaced":               orderEmailSceneTemplateToMap(normalized.Templates.Replaced),
+			"restock_subscription":   orderEmailSceneTemplateToMap(normalized.Templates.RestockSubscription),
 		},
 		"guest_tip": map[string]interface{}{
 			constants.LocaleZhCN: normalized.GuestTip.ZHCN,
@@ -369,6 +388,9 @@ func ApplyOrderEmailTemplateSettingPatch(current OrderEmailTemplateSetting, patc
 		}
 		if patch.Templates.Replaced != nil {
 			applyOrderEmailSceneTemplatePatch(&next.Templates.Replaced, patch.Templates.Replaced)
+		}
+		if patch.Templates.RestockSubscription != nil {
+			applyOrderEmailSceneTemplatePatch(&next.Templates.RestockSubscription, patch.Templates.RestockSubscription)
 		}
 	}
 	if patch.GuestTip != nil {
@@ -470,6 +492,9 @@ func DecodeOrderEmailTemplateSetting(raw jsonmap.JSON, fallback OrderEmailTempla
 		}
 		if sceneMap := settingsvalue.ToStringAnyMap(templatesMap["replaced"]); sceneMap != nil {
 			next.Templates.Replaced = orderEmailSceneTemplateFromMap(sceneMap, next.Templates.Replaced)
+		}
+		if sceneMap := settingsvalue.ToStringAnyMap(templatesMap["restock_subscription"]); sceneMap != nil {
+			next.Templates.RestockSubscription = orderEmailSceneTemplateFromMap(sceneMap, next.Templates.RestockSubscription)
 		}
 	}
 

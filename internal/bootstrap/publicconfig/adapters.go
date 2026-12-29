@@ -63,6 +63,14 @@ func (a publicConfigSettingsAdapter) GetWalletOnlyPayment() bool {
 	return a.settings != nil && a.settings.GetWalletOnlyPayment()
 }
 
+func (a publicConfigSettingsAdapter) GetRestockSubscribeEnabled() bool {
+	return a.settings != nil && a.settings.GetRestockSubscribeEnabled()
+}
+
+func (a publicConfigSettingsAdapter) GetRestockSubscribeEmailEnabled() bool {
+	return a.settings != nil && a.settings.GetRestockSubscribeEmailEnabled()
+}
+
 func (a publicConfigSettingsAdapter) GetAffiliateSettingMap() (map[string]interface{}, error) {
 	setting, err := a.settings.GetAffiliateSetting()
 	if err != nil {

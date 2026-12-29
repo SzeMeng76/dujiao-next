@@ -30,6 +30,14 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 	// 记录补货检测所需的更新前手动库存与交付类型。
 	previousManualStockTotal := product.ManualStockTotal
 	previousFulfillmentType := strings.TrimSpace(product.FulfillmentType)
+	previousSKUStocks := make(map[uint]int)
+	if s.skus != nil {
+		if previousSKUs, listErr := s.skus.ListByProduct(product.ID, false); listErr == nil {
+			for _, sku := range previousSKUs {
+				previousSKUStocks[sku.ID] = sku.ManualStockTotal
+			}
+		}
+	}
 	if err := productdomain.ValidateCategoryAssignment(s.categories, input.CategoryID, product.CategoryID, productcontract.ErrProductCategoryInvalid); err != nil {
 		return nil, err
 	}
@@ -207,6 +215,7 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 	}
 
 	s.notifyManualRestock(product, previousFulfillmentType, previousManualStockTotal)
+	s.notifyManualRestockSubscription(product, previousFulfillmentType, previousSKUStocks)
 
 	return s.products.GetByID(id)
 }
@@ -226,4 +235,39 @@ func (s *WriteService) notifyManualRestock(product *productdomain.Product, previ
 		return
 	}
 	s.restock.NotifyRestock(product, nil, newStock-previousStock, int64(newStock))
+}
+
+// notifyManualRestockSubscription 对比 SKU 更新前后的手动库存，把库存增加的 SKU
+// （含从有限库存改为 -1 无限库存）通知给到货提醒订阅。
+// 与 notifyManualRestock 分离：频道广播的触发条件保持不变。
+func (s *WriteService) notifyManualRestockSubscription(product *productdomain.Product, previousFulfillmentType string, previousSKUStocks map[uint]int) {
+	if s == nil || s.restockSubscription == nil || product == nil || s.skus == nil {
+		return
+	}
+	if previousFulfillmentType != constants.FulfillmentTypeManual ||
+		strings.TrimSpace(product.FulfillmentType) != constants.FulfillmentTypeManual {
+		return
+	}
+	currentSKUs, err := s.skus.ListByProduct(product.ID, false)
+	if err != nil {
+		return
+	}
+	for _, sku := range currentSKUs {
+		if !sku.IsActive {
+			continue
+		}
+		previous, existed := previousSKUStocks[sku.ID]
+		if !existed || previous < 0 {
+			continue
+		}
+		newStock := sku.ManualStockTotal
+		if newStock == constants.ManualStockUnlimited {
+			// 有限库存改为无限库存，视为补货。
+		} else if newStock < 0 || newStock <= previous {
+			continue
+		}
+		if _, err := s.restockSubscription.NotifyRestock(product.ID, sku.ID); err != nil {
+			continue
+		}
+	}
 }

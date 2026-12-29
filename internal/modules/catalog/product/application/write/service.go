@@ -70,14 +70,21 @@ type RestockNotifier interface {
 	NotifyRestock(product *productdomain.Product, sku *productdomain.ProductSKU, stockAdded int, stockAvailable int64)
 }
 
+// RestockSubscriptionNotifier 在 SKU 人工库存增加（含改为无限库存）时通知到货提醒订阅。
+// 与 RestockNotifier（频道广播）分离，频道广播的触发条件保持不变。
+type RestockSubscriptionNotifier interface {
+	NotifyRestock(productID, skuID uint) (int, error)
+}
+
 // WriteService 编排商品创建、更新和 SKU 同步。
 type WriteService struct {
-	products        ProductRepository
-	skus            SKURepository
-	categories      CategoryRepository
-	paymentChannels PaymentChannelStoresitory
-	transactions    UnitOfWork
-	restock         RestockNotifier
+	products            ProductRepository
+	skus                SKURepository
+	categories          CategoryRepository
+	paymentChannels     PaymentChannelStoresitory
+	transactions        UnitOfWork
+	restock             RestockNotifier
+	restockSubscription RestockSubscriptionNotifier
 }
 
 // NewWriteService 创建商品写入应用服务。
@@ -97,6 +104,14 @@ func (s *WriteService) SetRestockNotifier(notifier RestockNotifier) {
 		return
 	}
 	s.restock = notifier
+}
+
+// SetRestockSubscriptionNotifier 注入到货提醒订阅通知依赖。
+func (s *WriteService) SetRestockSubscriptionNotifier(notifier RestockSubscriptionNotifier) {
+	if s == nil {
+		return
+	}
+	s.restockSubscription = notifier
 }
 
 // CreateProductInput 创建或完整更新商品的输入。

@@ -230,6 +230,8 @@ const form = reactive({
   template_mode: 'card' as 'card' | 'list',
   default_theme: 'light' as 'light' | 'dark' | 'system',
   home_category_limit: 10 as number,
+  restock_subscribe_enabled: true,
+  restock_subscribe_email_enabled: false,
 })
 
 const smtpData = reactive({
@@ -325,6 +327,7 @@ const orderEmailTemplateData = reactive({
     refunded: createOrderEmailSceneTemplate(),
     partially_refunded: createOrderEmailSceneTemplate(),
     ticket_reply: createOrderEmailSceneTemplate(),
+    restock_subscription: createOrderEmailSceneTemplate(),
   },
   guest_tip: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' } as Record<typeof supportedLanguages[number], string>,
 })
@@ -491,6 +494,10 @@ const fetchSettings = async () => {
         : 'light'
 
       form.home_category_limit = clampNumber(data.home_category_limit, 1, 20, 10)
+      form.restock_subscribe_enabled = data.restock_subscribe_enabled === undefined
+        ? true
+        : normalizeSiteScriptEnabled(data.restock_subscribe_enabled)
+      form.restock_subscribe_email_enabled = normalizeSiteScriptEnabled(data.restock_subscribe_email_enabled)
     }
 
     if (orderRes.data && orderRes.data.data) {
@@ -673,6 +680,8 @@ const saveSiteSettings = async () => {
       template_mode: form.template_mode,
       default_theme: form.default_theme,
       home_category_limit: clampNumber(form.home_category_limit, 1, 20, 10),
+      restock_subscribe_enabled: form.restock_subscribe_enabled,
+      restock_subscribe_email_enabled: form.restock_subscribe_email_enabled,
     },
   }
   await adminAPI.updateSettings(payload)
@@ -1342,6 +1351,32 @@ onMounted(() => {
               </SelectContent>
             </Select>
             <p class="text-xs text-muted-foreground">{{ t('admin.settings.template.defaultThemeHint') }}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Restock alerts -->
+      <div class="rounded-xl border border-border bg-card">
+        <div class="flex flex-col gap-3 border-b border-border bg-muted/40 px-6 py-4">
+          <div>
+            <h2 class="text-lg font-semibold">{{ t('admin.settings.restockAlert.title') }}</h2>
+            <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.settings.restockAlert.subtitle') }}</p>
+          </div>
+        </div>
+        <div class="space-y-4 px-6 py-6">
+          <div class="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3 sm:flex-row sm:items-center">
+            <Switch id="restock-subscribe-enabled" v-model="form.restock_subscribe_enabled" />
+            <div>
+              <Label for="restock-subscribe-enabled" class="text-sm font-medium">{{ t('admin.settings.restockAlert.enabledLabel') }}</Label>
+              <p class="text-xs text-muted-foreground">{{ t('admin.settings.restockAlert.enabledDesc') }}</p>
+            </div>
+          </div>
+          <div class="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3 sm:flex-row sm:items-center">
+            <Switch id="restock-subscribe-email-enabled" v-model="form.restock_subscribe_email_enabled" />
+            <div>
+              <Label for="restock-subscribe-email-enabled" class="text-sm font-medium">{{ t('admin.settings.restockAlert.emailLabel') }}</Label>
+              <p class="text-xs text-muted-foreground">{{ t('admin.settings.restockAlert.emailDesc') }}</p>
+            </div>
           </div>
         </div>
       </div>
