@@ -154,9 +154,9 @@
                     normalizeSkuId(sku.id) === selectedSkuId
                       ? 'border-primary bg-primary/10 shadow-xs'
                       : 'border-border bg-secondary/40 hover:border-primary/40 hover:bg-secondary/70',
-                    !isSkuPurchasable(sku) && 'cursor-not-allowed opacity-45',
+                    !isSkuPurchasable(sku) && (restockEnabled ? 'opacity-60' : 'cursor-not-allowed opacity-45'),
                   ]"
-                  :disabled="!isSkuPurchasable(sku)"
+                  :disabled="!isSkuPurchasable(sku) && !restockEnabled"
                   :aria-pressed="normalizeSkuId(sku.id) === selectedSkuId"
                   @click="selectedSkuId = normalizeSkuId(sku.id)"
                 >
@@ -536,7 +536,7 @@ const {
   isSkuPurchasable, skuDisplayText, skuStockText,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
   requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason,
-  restockSubmitting, restockSubscriptionId, showRestockAlert, restockActionLabel, subscribeRestock, unsubscribeRestock,
+  restockEnabled, restockSubmitting, restockSubscriptionId, showRestockAlert, restockActionLabel, subscribeRestock, unsubscribeRestock,
   categoryName, images,
   backToListTo,
   addToCart, buyNow, goLogin, loadProduct,

@@ -214,9 +214,9 @@
                     normalizeSkuId(sku.id) === selectedSkuId
                       ? 'border-primary/45 bg-primary/10 ring-1 ring-primary/30 font-semibold'
                       : 'bg-secondary text-secondary-foreground hover:bg-secondary/80 font-medium',
-                    isSkuPurchasable(sku) ? 'cursor-pointer' : 'cursor-not-allowed opacity-45 border-dashed',
+                    isSkuPurchasable(sku) ? 'cursor-pointer' : (restockEnabled ? 'cursor-pointer opacity-60 border-dashed' : 'cursor-not-allowed opacity-45 border-dashed'),
                   ]"
-                  :disabled="!isSkuPurchasable(sku)"
+                  :disabled="!isSkuPurchasable(sku) && !restockEnabled"
                   @click="selectedSkuId = normalizeSkuId(sku.id)"
                 >
                   <span>{{ skuDisplayText(sku) }}</span>
@@ -285,14 +285,7 @@
 
           <!-- Actions (sticky bottom) -->
           <div class="shrink-0 px-4 md:px-5 pt-3 pb-20 md:pb-5 border-t theme-safe-bottom">
-            <Button
-              v-if="requiresLogin"
-              class="w-full py-3 h-auto min-h-[44px] rounded-xl text-sm font-semibold"
-              @click="goLogin"
-            >
-              {{ t('quickBuy.loginToBuy') }}
-            </Button>
-            <div v-else-if="isSoldOut(product) || (selectedSku && !isSkuPurchasable(selectedSku))" class="flex gap-3">
+            <div v-if="isSoldOut(product) || (selectedSku && !isSkuPurchasable(selectedSku))" class="flex gap-3">
               <Button
                 variant="secondary"
                 class="flex-1 py-3 h-auto min-h-[44px] rounded-xl text-sm font-semibold"
@@ -309,6 +302,13 @@
                 {{ restockActionLabel }}
               </Button>
             </div>
+            <Button
+              v-else-if="requiresLogin"
+              class="w-full py-3 h-auto min-h-[44px] rounded-xl text-sm font-semibold"
+              @click="goLogin"
+            >
+              {{ t('quickBuy.loginToBuy') }}
+            </Button>
             <div v-else class="flex gap-3">
               <Button
                 variant="secondary"

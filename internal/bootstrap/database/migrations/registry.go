@@ -47,6 +47,9 @@ import (
 // AutoMigrate owns the application-wide schema registry and ordered data migrations.
 func AutoMigrate() error {
 	db := gormdb.DB
+	if err := migrateRestockSubscriptionSKUColumn(db); err != nil {
+		return err
+	}
 	if err := db.AutoMigrate(
 		&admindomain.Admin{},
 		&adminapitokendomain.Token{},
@@ -171,6 +174,36 @@ func AutoMigrate() error {
 		}
 	}
 	return nil
+}
+
+// migrateRestockSubscriptionSKUColumn 修正早期版本把 SKUID 字段默认映射成 sk_uid 的列名问题。
+// 新表由 AutoMigrate 直接按 sku_id 创建；已有表在 AutoMigrate 之前先把 sk_uid 改名为 sku_id，
+// 若两个列同时存在则把旧列数据回填到 sku_id。
+func migrateRestockSubscriptionSKUColumn(db *gorm.DB) error {
+	if db == nil || !db.Migrator().HasTable(&restockdomain.Subscription{}) {
+		return nil
+	}
+	columns, err := db.Migrator().ColumnTypes(&restockdomain.Subscription{})
+	if err != nil {
+		return err
+	}
+	hasLegacy := false
+	hasCurrent := false
+	for _, column := range columns {
+		switch column.Name() {
+		case "sk_uid":
+			hasLegacy = true
+		case "sku_id":
+			hasCurrent = true
+		}
+	}
+	if !hasLegacy {
+		return nil
+	}
+	if !hasCurrent {
+		return db.Exec("ALTER TABLE restock_subscriptions RENAME COLUMN sk_uid TO sku_id").Error
+	}
+	return db.Exec("UPDATE restock_subscriptions SET sku_id = sk_uid WHERE sku_id = 0").Error
 }
 
 // backfillPendingOrderRiskIPs 只迁移仍可能占用库存的在途订单，避免启动时扫描全部历史订单。

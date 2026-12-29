@@ -106,12 +106,13 @@
       type="button"
       class="inline-flex h-8 shrink-0 items-center justify-center gap-1 justify-self-end rounded-[9px] border bg-secondary px-3 text-xs font-semibold text-foreground transition-colors group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground disabled:pointer-events-none disabled:opacity-40 max-md:w-8 max-md:px-0"
       :aria-label="t('products.quickBuyAria')"
-      :disabled="soldOut"
+      :disabled="soldOut && !restockEnabled"
       @click.stop="$emit('quickBuy', product)"
       @keydown.enter.stop
     >
-      <ShoppingCart v-if="!soldOut" class="h-3.5 w-3.5 md:hidden" />
-      <span class="max-md:hidden">{{ soldOut ? t('quickBuy.soldOut') : t('atelier.buyShort') }}</span>
+      <Bell v-if="soldOut" class="h-3.5 w-3.5" />
+      <ShoppingCart v-else class="h-3.5 w-3.5 md:hidden" />
+      <span class="max-md:hidden">{{ soldOut ? (restockEnabled ? t('products.restockAlert') : t('quickBuy.soldOut')) : t('atelier.buyShort') }}</span>
     </button>
   </article>
 
@@ -234,11 +235,11 @@
         type="button"
         class="prism-buy-btn inline-flex h-8 shrink-0 items-center gap-1 rounded-[9px] border bg-secondary px-3 text-xs font-semibold text-foreground transition-all disabled:pointer-events-none disabled:opacity-40"
         :aria-label="t('products.quickBuyAria')"
-        :disabled="soldOut"
+        :disabled="soldOut && !restockEnabled"
         @click.stop="$emit('quickBuy', product)"
         @keydown.enter.stop
       >
-        <span>{{ soldOut ? t('quickBuy.soldOut') : t('productDetail.buyNow') }}</span>
+        <span>{{ soldOut ? (restockEnabled ? t('products.restockAlert') : t('quickBuy.soldOut')) : t('productDetail.buyNow') }}</span>
         <ArrowRight v-if="!soldOut" class="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
       </button>
     </div>
@@ -253,7 +254,8 @@ export const atelierRowColsClass = 'md:grid md:grid-cols-[minmax(0,1.9fr)_7.25re
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, ShoppingCart } from 'lucide-vue-next'
+import { ArrowRight, Bell, ShoppingCart } from 'lucide-vue-next'
+import { useAppStore } from '../../../stores/app'
 import { getFirstImageUrl, getImageUrl, placeholderHue } from '../../../utils/image'
 import { useLocalized, useProductLabels } from '../../../composables/useProduct'
 import { splitPrice } from '../utils/price'
@@ -275,6 +277,8 @@ defineEmits<{
 }>()
 
 const { t } = useI18n()
+const appStore = useAppStore()
+const restockEnabled = computed(() => appStore.config?.restock_subscribe?.enabled !== false)
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 const {
   getFulfillmentTypeLabel,

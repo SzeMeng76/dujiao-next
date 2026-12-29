@@ -17,7 +17,7 @@ type Subscription struct {
 	ID              uint       `gorm:"primarykey" json:"id"`
 	UserID          uint       `gorm:"not null;uniqueIndex:idx_restock_sub_user_product_sku" json:"user_id"`
 	ProductID       uint       `gorm:"not null;uniqueIndex:idx_restock_sub_user_product_sku;index" json:"product_id"`
-	SKUID           uint       `gorm:"not null;default:0;uniqueIndex:idx_restock_sub_user_product_sku" json:"sku_id"`
+	SKUID           uint       `gorm:"column:sku_id;not null;default:0;uniqueIndex:idx_restock_sub_user_product_sku" json:"sku_id"`
 	Status          string     `gorm:"type:varchar(20);not null;default:'pending';index" json:"status"`
 	NotifiedAt      *time.Time `json:"notified_at"`
 	EmailNotifiedAt *time.Time `json:"-"`

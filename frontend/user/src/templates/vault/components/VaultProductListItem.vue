@@ -58,13 +58,15 @@
         <span v-else class="block text-sm font-extrabold tabular-nums text-foreground sm:text-base">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
       </div>
       <button
-        v-if="!soldOut"
+        v-if="!soldOut || restockEnabled"
         type="button"
-        class="grid h-9 w-9 flex-none place-items-center rounded-full bg-primary text-white transition hover:bg-primary/90"
-        :aria-label="t('products.quickBuyAria')"
+        class="grid h-9 w-9 flex-none place-items-center rounded-full transition"
+        :class="soldOut ? 'border-2 border-hairline-strong bg-card text-foreground hover:bg-secondary' : 'bg-primary text-white hover:bg-primary/90'"
+        :aria-label="soldOut ? t('products.restockAlert') : t('products.quickBuyAria')"
         @click.prevent.stop="$emit('quickBuy', product)"
       >
-        <ShoppingCart class="h-4 w-4" />
+        <Bell v-if="soldOut" class="h-4 w-4" />
+        <ShoppingCart v-else class="h-4 w-4" />
       </button>
       <ChevronRight class="hidden h-4 w-4 flex-none text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-foreground sm:block" />
     </div>
@@ -74,16 +76,19 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlarmClock, ChevronRight, Lock, Package, Pencil, ShoppingCart, UserPlus, XCircle, Zap } from 'lucide-vue-next'
+import { AlarmClock, Bell, ChevronRight, Lock, Package, Pencil, ShoppingCart, UserPlus, XCircle, Zap } from 'lucide-vue-next'
 import SmartImage from '../../../components/SmartImage.vue'
 import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
 import { useLocalized, useProductLabels } from '../../../composables/useProduct'
+import { useAppStore } from '../../../stores/app'
 
 const props = withDefaults(defineProps<{ product: any; index?: number }>(), { index: 0 })
 
 defineEmits<{ quickBuy: [product: any] }>()
 
 const { t } = useI18n()
+const appStore = useAppStore()
+const restockEnabled = computed(() => appStore.config?.restock_subscribe?.enabled !== false)
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 const {
   getStockStatusLabel, getPurchaseTypeLabel, getFulfillmentTypeLabel,

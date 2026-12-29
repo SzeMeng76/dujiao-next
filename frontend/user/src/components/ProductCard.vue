@@ -77,12 +77,13 @@
       type="button"
       class="prow-buy inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-foreground text-[13px] font-semibold text-background disabled:pointer-events-none disabled:bg-secondary disabled:text-muted-foreground max-md:w-9"
       :aria-label="t('products.quickBuyAria')"
-      :disabled="soldOut"
+      :disabled="soldOut && !restockEnabled"
       @click.stop="$emit('quickBuy', product)"
       @keydown.enter.stop
     >
-      <ShoppingCart v-if="!soldOut" class="h-4 w-4 md:h-3.5 md:w-3.5" />
-      <span class="max-md:hidden">{{ soldOut ? t('quickBuy.soldOut') : t('products.quickBuy') }}</span>
+      <Bell v-if="soldOut" class="h-4 w-4 md:h-3.5 md:w-3.5" />
+      <ShoppingCart v-else class="h-4 w-4 md:h-3.5 md:w-3.5" />
+      <span class="max-md:hidden">{{ soldOut ? (restockEnabled ? t('products.restockAlert') : t('quickBuy.soldOut')) : t('products.quickBuy') }}</span>
     </button>
   </article>
 
@@ -161,22 +162,23 @@
           v-if="lead"
           type="button"
           class="h-8 shrink-0 whitespace-nowrap rounded-full bg-foreground px-3 text-[13px] font-semibold text-background transition-opacity hover:opacity-85 disabled:opacity-40 md:h-10 md:px-5 md:text-sm"
-          :disabled="soldOut"
+          :disabled="soldOut && !restockEnabled"
           @click.stop="$emit('quickBuy', product)"
           @keydown.enter.stop
         >
-          {{ t('quickBuy.buyNow') }}
+          {{ soldOut ? (restockEnabled ? t('products.restockAlert') : t('quickBuy.soldOut')) : t('quickBuy.buyNow') }}
         </button>
         <button
           v-else
           type="button"
           class="pcard-cart grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-secondary text-foreground transition-colors hover:bg-foreground hover:text-background disabled:pointer-events-none"
-          :aria-label="t('products.quickBuyAria')"
-          :disabled="soldOut"
+          :aria-label="soldOut && restockEnabled ? t('products.restockAlert') : t('products.quickBuyAria')"
+          :disabled="soldOut && !restockEnabled"
           @click.stop="$emit('quickBuy', product)"
           @keydown.enter.stop
         >
-          <ShoppingCart class="h-4 w-4" />
+          <Bell v-if="soldOut" class="h-4 w-4" />
+          <ShoppingCart v-else class="h-4 w-4" />
         </button>
       </div>
     </div>
@@ -191,7 +193,8 @@ export const rowColsClass = 'md:grid md:grid-cols-[minmax(0,1fr)_6.5rem_8.5rem_8
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { computed, ref, watch } from 'vue'
-import { Clock, ShoppingCart, Zap } from 'lucide-vue-next'
+import { Bell, Clock, ShoppingCart, Zap } from 'lucide-vue-next'
+import { useAppStore } from '../stores/app'
 import { getFirstImageUrl, getImageUrl, placeholderHue } from '../utils/image'
 import { useLocalized, useProductLabels } from '../composables/useProduct'
 
@@ -214,6 +217,8 @@ defineEmits<{
 }>()
 
 const { t } = useI18n()
+const appStore = useAppStore()
+const restockEnabled = computed(() => appStore.config?.restock_subscribe?.enabled !== false)
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 const { getFulfillmentTypeLabel, getStockStatusLabel, isSoldOut, hasPromotionPrice, getPromotionPriceAmount, hasPromotionRules, hasWholesalePrices, getCardExclusivePrice } = useProductLabels()
 const exclusivePrice = computed(() => getCardExclusivePrice(props.product))

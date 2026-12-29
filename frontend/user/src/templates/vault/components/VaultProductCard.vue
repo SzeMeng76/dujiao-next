@@ -52,17 +52,21 @@
         </div>
         <span v-if="priceSignal" class="inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="priceSignal.tone">{{ priceSignal.label }}</span>
       </div>
-      <span v-if="soldOut" class="inline-flex flex-none items-center rounded-full border-2 border-hairline-strong px-3.5 py-1.5 text-[13px] font-bold text-foreground" aria-disabled="true">{{ t('products.stockStatus.outOfStock') }}</span>
       <button
-        v-else
+        v-if="!soldOut || restockEnabled"
         type="button"
-        class="inline-flex flex-none items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-[13px] font-bold text-white transition hover:bg-primary/90"
-        :aria-label="t('products.quickBuyAria')"
+        class="inline-flex flex-none items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-bold transition"
+        :class="soldOut ? 'border-2 border-hairline-strong text-foreground hover:bg-secondary' : 'bg-primary text-white hover:bg-primary/90'"
+        :aria-label="soldOut ? t('products.restockAlert') : t('products.quickBuyAria')"
         @click.prevent.stop="$emit('quickBuy', product)"
       >
-        <Zap class="h-3.5 w-3.5" />
-        {{ t('products.quickBuy') }}
+        <template v-if="soldOut">{{ t('products.restockAlert') }}</template>
+        <template v-else>
+          <Zap class="h-3.5 w-3.5" />
+          {{ t('products.quickBuy') }}
+        </template>
       </button>
+      <span v-else class="inline-flex flex-none items-center rounded-full border-2 border-hairline-strong px-3.5 py-1.5 text-[13px] font-bold text-foreground" aria-disabled="true">{{ t('products.stockStatus.outOfStock') }}</span>
     </div>
   </RouterLink>
 </template>
@@ -74,12 +78,15 @@ import { AlarmClock, Lock, Package, Pencil, UserPlus, XCircle, Zap } from 'lucid
 import SmartImage from '../../../components/SmartImage.vue'
 import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
 import { useLocalized, useProductLabels } from '../../../composables/useProduct'
+import { useAppStore } from '../../../stores/app'
 
 const props = withDefaults(defineProps<{ product: any; index?: number }>(), { index: 0 })
 
 defineEmits<{ quickBuy: [product: any] }>()
 
 const { t } = useI18n()
+const appStore = useAppStore()
+const restockEnabled = computed(() => appStore.config?.restock_subscribe?.enabled !== false)
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 const {
   getStockStatusLabel, getPurchaseTypeLabel, getFulfillmentTypeLabel,

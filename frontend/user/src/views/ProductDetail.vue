@@ -119,9 +119,9 @@
                   class="flex min-h-[44px] flex-col items-start rounded-2xl border-2 px-3 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   :class="[
                     normalizeSkuId(sku.id) === selectedSkuId ? 'border-foreground bg-card' : 'border-transparent bg-secondary',
-                    isSkuPurchasable(sku) ? 'hover:border-foreground/40' : 'cursor-not-allowed opacity-50',
+                    isSkuPurchasable(sku) ? 'hover:border-foreground/40' : (restockEnabled ? 'hover:border-foreground/40 opacity-60' : 'cursor-not-allowed opacity-50'),
                   ]"
-                  :disabled="!isSkuPurchasable(sku)"
+                  :disabled="!isSkuPurchasable(sku) && !restockEnabled"
                   :aria-pressed="normalizeSkuId(sku.id) === selectedSkuId"
                   @click="selectedSkuId = normalizeSkuId(sku.id)"
                 >
@@ -354,7 +354,7 @@ const {
   isSkuPurchasable, skuDisplayText, skuStockText, skuStockBadgeClass,
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
   requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason,
-  restockSubmitting, restockSubscriptionId, showRestockAlert, restockActionLabel, subscribeRestock, unsubscribeRestock,
+  restockEnabled, restockSubmitting, restockSubscriptionId, showRestockAlert, restockActionLabel, subscribeRestock, unsubscribeRestock,
   categoryName, images,
   backToListTo,
   addToCart, buyNow, goLogin, loadProduct,
