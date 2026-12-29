@@ -5,9 +5,12 @@ import { guestOrderAPI } from '../api'
 import { debounceAsync } from '../utils/debounce'
 import { clearGuestOrderAuth, loadGuestOrderAuth, saveGuestOrderAuth } from '../utils/guestOrderAuth'
 import { resolveGuestOrderDetailViewState } from '../utils/guestOrderDetailState'
+import { isOrderStatusPollable } from '../utils/status'
 import { useAppStore } from '../stores/app'
 import TurnstileCaptcha from '../components/captcha/TurnstileCaptcha.vue'
 import { useOrderDisplayHelpers } from './useOrderDisplayHelpers'
+
+const POLL_INTERVAL_MS = 5000
 
 /**
  * 游客订单详情逻辑（classic + vault 共用）。
@@ -27,6 +30,8 @@ export function useGuestOrderDetail() {
   })
   const fulfillmentDownloading = ref(false)
   const lookupResolved = ref(false)
+  const pollTimer = ref<number | null>(null)
+  let pollInFlight = false
 
   const helpers = useOrderDisplayHelpers(order)
 
@@ -70,8 +75,11 @@ export function useGuestOrderDetail() {
     lookupCaptchaEnabled: lookupCaptchaEnabled.value && !hasAuth.value,
   }))
 
-  const loadOrder = async () => {
-    loading.value = true
+  const loadOrder = async (options?: { silent?: boolean }) => {
+    const silent = options?.silent === true && order.value !== null
+    if (!silent) {
+      loading.value = true
+    }
     try {
       if (!hasAuth.value) {
         order.value = null
@@ -87,14 +95,55 @@ export function useGuestOrderDetail() {
       order.value = response.data.data
       authError.value = ''
     } catch (error) {
-      order.value = null
-      authError.value = t('guestOrderDetail.authInvalid')
+      if (!silent) {
+        order.value = null
+        authError.value = t('guestOrderDetail.authInvalid')
+      }
     } finally {
-      loading.value = false
+      if (!silent) {
+        loading.value = false
+      }
     }
   }
 
   const debouncedLoadOrder = debounceAsync(loadOrder, 300)
+
+  const stopPolling = () => {
+    if (pollTimer.value !== null) {
+      window.clearInterval(pollTimer.value)
+      pollTimer.value = null
+    }
+  }
+
+  const pollOrder = async () => {
+    if (pollInFlight) return
+    pollInFlight = true
+    try {
+      await loadOrder({ silent: true })
+    } finally {
+      pollInFlight = false
+    }
+    if (!isOrderStatusPollable(order.value?.status)) {
+      stopPolling()
+    }
+  }
+
+  // 仅邮箱+订单密码查单支持轮询：仅凭订单号的查询接口依赖一次性验证码，不能复用
+  const startPolling = () => {
+    if (pollTimer.value !== null) return
+    if (!hasAuth.value || !isOrderStatusPollable(order.value?.status)) return
+    pollTimer.value = window.setInterval(() => {
+      void pollOrder()
+    }, POLL_INTERVAL_MS)
+  }
+
+  const syncPolling = () => {
+    if (hasAuth.value && isOrderStatusPollable(order.value?.status)) {
+      startPolling()
+    } else {
+      stopPolling()
+    }
+  }
 
   const loadOrderByNoOnly = async () => {
     loading.value = true
@@ -131,6 +180,7 @@ export function useGuestOrderDetail() {
     persistAuth()
     loading.value = true
     await debouncedLoadOrder()
+    syncPolling()
   }
 
   const handleLookupSubmit = async () => {
@@ -141,9 +191,11 @@ export function useGuestOrderDetail() {
     }
     loading.value = true
     await loadOrderByNoOnly()
+    syncPolling()
   }
 
   const clearAuth = () => {
+    stopPolling()
     clearGuestOrderAuth()
     auth.value = { email: '', order_password: '' }
     order.value = null
@@ -156,10 +208,11 @@ export function useGuestOrderDetail() {
       return
     }
     loadSavedAuth()
-    loadOrder()
+    void loadOrder().then(() => syncPolling())
   })
 
   onUnmounted(() => {
+    stopPolling()
     debouncedLoadOrder.cancel()
   })
 
