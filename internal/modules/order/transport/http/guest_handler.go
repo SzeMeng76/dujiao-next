@@ -1,6 +1,7 @@
 package orderhttp
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -26,7 +27,7 @@ type GuestOrderQuery interface {
 
 // GuestLookupCaptcha 纯订单号查单验证码端口。
 type GuestLookupCaptcha interface {
-	VerifyGuestLookupOrder(payload captchahttp.CaptchaPayloadRequest, clientIP string) error
+	VerifyGuestLookupOrder(ctx context.Context, payload captchahttp.CaptchaPayloadRequest, clientIP string) error
 }
 
 // GuestHandler 处理前台游客订单只读 HTTP。
@@ -188,7 +189,7 @@ func (h *GuestHandler) verifyGuestLookupCaptcha(c *gin.Context, payload captchah
 	if h.captcha == nil {
 		return true
 	}
-	if captchaErr := h.captcha.VerifyGuestLookupOrder(payload, c.ClientIP()); captchaErr != nil {
+	if captchaErr := h.captcha.VerifyGuestLookupOrder(c.Request.Context(), payload, c.ClientIP()); captchaErr != nil {
 		switch {
 		case errors.Is(captchaErr, captcha.ErrRequired):
 			ginutil.RespondError(c, response.CodeBadRequest, "error.captcha_required", nil)

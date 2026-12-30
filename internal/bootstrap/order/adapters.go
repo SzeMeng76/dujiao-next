@@ -1,6 +1,7 @@
 package orderwiring
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -385,23 +386,23 @@ type orderGuestCreateCaptchaAdapter struct {
 	captcha *captchaapp.Service
 }
 
-func (a orderGuestCreateCaptchaAdapter) VerifyGuestCreateOrder(payload captchahttp.CaptchaPayloadRequest, clientIP string) error {
+func (a orderGuestCreateCaptchaAdapter) VerifyGuestCreateOrder(ctx context.Context, payload captchahttp.CaptchaPayloadRequest, clientIP string) error {
 	if a.captcha == nil {
 		return nil
 	}
-	return mapOrderTransportError(a.captcha.Verify(constants.CaptchaSceneGuestCreateOrder, payload.ToCaptchaPayload(), clientIP))
+	return mapOrderTransportError(a.captcha.Verify(ctx, constants.CaptchaSceneGuestCreateOrder, payload.ToCaptchaPayload(), clientIP))
 }
 
 type orderGuestLookupCaptchaAdapter struct {
 	captcha *captchaapp.Service
 }
 
-func (a orderGuestLookupCaptchaAdapter) VerifyGuestLookupOrder(payload captchahttp.CaptchaPayloadRequest, clientIP string) error {
+func (a orderGuestLookupCaptchaAdapter) VerifyGuestLookupOrder(ctx context.Context, payload captchahttp.CaptchaPayloadRequest, clientIP string) error {
 	// 纯订单号查单不校验邮箱/密码，只能靠验证码防枚举。验证码未真正生效时拒绝，而不是放行。
-	if a.captcha == nil || !a.captcha.IsSceneEffective(constants.CaptchaSceneGuestLookupOrder) {
+	if a.captcha == nil || !a.captcha.IsSceneEffective(ctx, constants.CaptchaSceneGuestLookupOrder) {
 		return captchacontract.ErrRequired
 	}
-	return mapOrderTransportError(a.captcha.Verify(constants.CaptchaSceneGuestLookupOrder, payload.ToCaptchaPayload(), clientIP))
+	return mapOrderTransportError(a.captcha.Verify(ctx, constants.CaptchaSceneGuestLookupOrder, payload.ToCaptchaPayload(), clientIP))
 }
 
 type orderPaymentCreatorAdapter struct {
