@@ -250,7 +250,7 @@ func TestSyncWholesalePricesFollowsAutoSyncPrice(t *testing.T) {
 		},
 		"batch": func(s *Service, mapping *mappingdomain.Mapping, conn *siteconnectiondomain.Connection) error {
 			now := time.Now()
-			s.syncProductFromData(mapping, conn, upProduct, &now, nil, true)
+			s.syncProductFromData(mapping, conn, upProduct, &now, nil, true, nil)
 			return nil
 		},
 	}
