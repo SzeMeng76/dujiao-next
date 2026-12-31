@@ -169,7 +169,18 @@ function fromMention(line: string, platform: AccountPlatform): IdentifierMatch |
 }
 
 function bareToken(line: string): string {
-    return line.trim().split(/[\s|,;，；、]+/)[0]?.replace(/^[`'"]+|[`'"]+$/g, '') ?? ''
+    const text = line.trim()
+    // 卡密常为冒号或连续横线分隔的多字段：`用户名:密码:邮箱:邮箱密码` / `用户名---密码---邮箱---邮箱密码`。
+    // 按空白/竖线切分会把整行当成一个 token，导致首字段用户名校验失败；这里只取第一个字段作候选标识，
+    // 密码等后续字段不提取、也不外发。链接的 :// 不是分隔符，否则 https 会被误当用户名，所以 http(s)
+    // 开头的行不走这条；首字段带空白/斜杠也不是纯卡密行，回落原逻辑。单个横线不切，避免 GitHub 用户名带连字符。
+    if (!/^https?:\/\//i.test(text) && /[:：]|-{3,}/.test(text)) {
+        const first = text.split(/[:：]|-{3,}/)[0]?.trim().replace(/^[`'"]+|[`'"]+$/g, '') ?? ''
+        if (first && !/\s/.test(first) && !first.includes('/') && !first.includes('\\')) {
+            return first
+        }
+    }
+    return text.split(/[\s|,;，；、]+/)[0]?.replace(/^[`'"]+|[`'"]+$/g, '') ?? ''
 }
 
 function gmailFrom(line: string): string | null {
