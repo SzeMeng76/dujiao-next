@@ -1,11 +1,11 @@
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { guestOrderAPI } from '../api'
 import { debounceAsync } from '../utils/debounce'
 import { clearGuestOrderAuth, loadGuestOrderAuth, saveGuestOrderAuth } from '../utils/guestOrderAuth'
 import { resolveGuestOrderDetailViewState } from '../utils/guestOrderDetailState'
-import { isOrderStatusPollable } from '../utils/status'
+import { isOrderPollable } from '../utils/status'
 import { useAppStore } from '../stores/app'
 import TurnstileCaptcha from '../components/captcha/TurnstileCaptcha.vue'
 import { useOrderDisplayHelpers } from './useOrderDisplayHelpers'
@@ -32,6 +32,8 @@ export function useGuestOrderDetail() {
   const lookupResolved = ref(false)
   const pollTimer = ref<number | null>(null)
   let pollInFlight = false
+  // 请求序号：新请求发起、清空凭证、路由切换时推进，用于丢弃已过期的响应。
+  let requestSeq = 0
 
   const helpers = useOrderDisplayHelpers(order)
 
@@ -75,13 +77,39 @@ export function useGuestOrderDetail() {
     lookupCaptchaEnabled: lookupCaptchaEnabled.value && !hasAuth.value,
   }))
 
+  const stopPolling = () => {
+    if (pollTimer.value !== null) {
+      window.clearInterval(pollTimer.value)
+      pollTimer.value = null
+    }
+  }
+
+  // 仅邮箱+订单密码查单支持轮询：仅凭订单号的查询接口依赖一次性验证码，不能复用
+  const startPolling = () => {
+    if (pollTimer.value !== null) return
+    if (!hasAuth.value || !isOrderPollable(order.value)) return
+    pollTimer.value = window.setInterval(() => {
+      void pollOrder()
+    }, POLL_INTERVAL_MS)
+  }
+
+  const syncPolling = () => {
+    if (hasAuth.value && isOrderPollable(order.value)) {
+      startPolling()
+    } else {
+      stopPolling()
+    }
+  }
+
   const loadOrder = async (options?: { silent?: boolean }) => {
+    const seq = ++requestSeq
     const silent = options?.silent === true && order.value !== null
     if (!silent) {
       loading.value = true
     }
     try {
       if (!hasAuth.value) {
+        if (seq !== requestSeq) return
         order.value = null
         if (!lookupCaptchaEnabled.value) {
           authError.value = t('guestOrderDetail.authRequired')
@@ -92,26 +120,21 @@ export function useGuestOrderDetail() {
         email: auth.value.email,
         order_password: auth.value.order_password,
       })
+      if (seq !== requestSeq) return
       order.value = response.data.data
       authError.value = ''
     } catch (error) {
+      if (seq !== requestSeq) return
       if (!silent) {
         order.value = null
         authError.value = t('guestOrderDetail.authInvalid')
       }
     } finally {
-      if (!silent) {
+      // 只有最新一次请求的完成才允许更新 loading 并同步轮询，过期响应直接丢弃
+      if (seq === requestSeq) {
         loading.value = false
+        syncPolling()
       }
-    }
-  }
-
-  const debouncedLoadOrder = debounceAsync(loadOrder, 300)
-
-  const stopPolling = () => {
-    if (pollTimer.value !== null) {
-      window.clearInterval(pollTimer.value)
-      pollTimer.value = null
     }
   }
 
@@ -123,44 +146,31 @@ export function useGuestOrderDetail() {
     } finally {
       pollInFlight = false
     }
-    if (!isOrderStatusPollable(order.value?.status)) {
-      stopPolling()
-    }
   }
 
-  // 仅邮箱+订单密码查单支持轮询：仅凭订单号的查询接口依赖一次性验证码，不能复用
-  const startPolling = () => {
-    if (pollTimer.value !== null) return
-    if (!hasAuth.value || !isOrderStatusPollable(order.value?.status)) return
-    pollTimer.value = window.setInterval(() => {
-      void pollOrder()
-    }, POLL_INTERVAL_MS)
-  }
-
-  const syncPolling = () => {
-    if (hasAuth.value && isOrderStatusPollable(order.value?.status)) {
-      startPolling()
-    } else {
-      stopPolling()
-    }
-  }
+  const debouncedLoadOrder = debounceAsync(loadOrder, 300)
 
   const loadOrderByNoOnly = async () => {
+    const seq = ++requestSeq
     loading.value = true
     try {
       const response = await guestOrderAPI.lookupByOrderNo(String(route.params.order_no || '').trim(), {
         turnstile_token: guestTurnstileToken.value || undefined,
       })
+      if (seq !== requestSeq) return
       order.value = response.data.data
       authError.value = ''
       lookupResolved.value = true
     } catch (error) {
+      if (seq !== requestSeq) return
       order.value = null
       authError.value = t('guestOrderDetail.lookupFailed')
       guestTurnstileRef.value?.reset()
       guestTurnstileToken.value = ''
     } finally {
-      loading.value = false
+      if (seq === requestSeq) {
+        loading.value = false
+      }
     }
   }
 
@@ -180,7 +190,6 @@ export function useGuestOrderDetail() {
     persistAuth()
     loading.value = true
     await debouncedLoadOrder()
-    syncPolling()
   }
 
   const handleLookupSubmit = async () => {
@@ -195,12 +204,21 @@ export function useGuestOrderDetail() {
   }
 
   const clearAuth = () => {
+    // 推进序号使在途的静默轮询响应失效，避免回填已清空的订单或错误提示
+    requestSeq++
     stopPolling()
     clearGuestOrderAuth()
     auth.value = { email: '', order_password: '' }
     order.value = null
     authError.value = t('guestOrderDetail.authRequired')
+    loading.value = false
   }
+
+  watch(() => route.params.order_no, (orderNo) => {
+    if (!orderNo) return
+    stopPolling()
+    void loadOrder()
+  })
 
   onMounted(() => {
     if (!route.params.order_no) {
@@ -208,10 +226,11 @@ export function useGuestOrderDetail() {
       return
     }
     loadSavedAuth()
-    void loadOrder().then(() => syncPolling())
+    void loadOrder()
   })
 
   onUnmounted(() => {
+    requestSeq++
     stopPolling()
     debouncedLoadOrder.cancel()
   })
