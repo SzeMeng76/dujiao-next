@@ -38,6 +38,8 @@ const customDelimiter = ref('----')
 const template = ref('')
 const trimCols = ref(true)
 const dedupCols = ref(true)
+const stripLineNumbers = ref(true)
+const dropTrailingEmpty = ref(true)
 const copied = ref(false)
 
 watch(
@@ -71,6 +73,8 @@ const result = computed<ResultState>(() => {
         template: template.value,
         trim: trimCols.value,
         dedup: dedupCols.value,
+        stripLineNumbers: stripLineNumbers.value,
+        dropTrailingEmptyColumns: dropTrailingEmpty.value,
       }),
     }
   } catch (err) {
@@ -148,7 +152,7 @@ const applyAndImport = () => {
         <DialogDescription>{{ t('admin.cardSecrets.formatAssistant.description') }}</DialogDescription>
       </DialogHeader>
 
-      <div class="grid gap-4">
+      <div class="grid min-w-0 gap-4 [&>*]:min-w-0">
         <div>
           <div class="mb-1.5 flex items-center justify-between gap-2">
             <label class="text-xs font-medium text-muted-foreground">
@@ -216,7 +220,7 @@ const applyAndImport = () => {
           </div>
         </div>
 
-        <div class="flex flex-wrap gap-1.5">
+        <div class="flex min-w-0 max-w-full flex-wrap gap-1.5">
           <Button
             v-for="preset in presets"
             :key="preset.value"
@@ -237,6 +241,14 @@ const applyAndImport = () => {
           <label class="flex cursor-pointer items-center gap-2 text-sm text-foreground">
             <Checkbox v-model="dedupCols" />
             <span>{{ t('admin.cardSecrets.formatAssistant.dedupLabel') }}</span>
+          </label>
+          <label class="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+            <Checkbox v-model="stripLineNumbers" />
+            <span>{{ t('admin.cardSecrets.formatAssistant.stripLineNumbersLabel') }}</span>
+          </label>
+          <label class="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+            <Checkbox v-model="dropTrailingEmpty" />
+            <span>{{ t('admin.cardSecrets.formatAssistant.dropTrailingEmptyLabel') }}</span>
           </label>
         </div>
 

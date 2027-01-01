@@ -6,6 +6,7 @@ import {
   detectDelimiter,
   formatSecretText,
   parseSecretLines,
+  stripLineNumberPrefix,
 } from './cardSecretFormatter'
 
 // 上游发货文本什么分隔符都有：批量录入前先在浏览器里整理成自己的格式。
@@ -53,9 +54,44 @@ describe('parseSecretLines', () => {
     expect(parseSecretLines(text, { dedup: false }).dupCount).toBe(0)
   })
 
-  it('去重在拆分前按整行判断，字段顺序不同不算重复', () => {
+  it('字段顺序不同不算重复', () => {
     const parsed = parseSecretLines('a----b\nb----a')
     expect(parsed.rows).toHaveLength(2)
+  })
+
+  it('默认去除行首编号（1. / 1、 / (1) / [1] / 1)），关闭后保留', () => {
+    const parsed = parseSecretLines('1. a----b\n2、c----d\n(3) e----f\n[4] g----h\n10) i----j')
+    expect(parsed.rows.map((row) => row[0])).toEqual(['a', 'c', 'e', 'g', 'i'])
+    expect(parsed.strippedLineNumbers).toBe(5)
+    const kept = parseSecretLines('1. a----b', { stripLineNumbers: false })
+    expect(kept.rows[0]![0]).toBe('1. a')
+    expect(kept.strippedLineNumbers).toBe(0)
+  })
+
+  it('行首编号不误伤小数与日期型字段', () => {
+    expect(stripLineNumberPrefix('1.5----x')).toBe('1.5----x')
+    expect(stripLineNumberPrefix('2024.01.01----x')).toBe('2024.01.01----x')
+    expect(stripLineNumberPrefix('1. alice')).toBe('alice')
+  })
+
+  it('去编号后重复行仍能去重（编号不同、内容相同）', () => {
+    const parsed = parseSecretLines('1. a----b\n2. a----b\n3. c----d')
+    expect(parsed.rows).toEqual([
+      ['a', 'b'],
+      ['c', 'd'],
+    ])
+    expect(parsed.dupCount).toBe(1)
+  })
+
+  it('默认去掉行尾多余分隔符产生的空列，关闭后保留', () => {
+    const parsed = parseSecretLines('a|b|c|', { delimiter: '|' })
+    expect(parsed.rows).toEqual([['a', 'b', 'c']])
+    expect(parsed.maxCols).toBe(3)
+    expect(parsed.droppedTrailingEmptyColumns).toBe(1)
+    expect(parseSecretLines('a|b||', { delimiter: '|' }).rows).toEqual([['a', 'b']])
+    const kept = parseSecretLines('a|b|', { delimiter: '|', dropTrailingEmptyColumns: false })
+    expect(kept.rows).toEqual([['a', 'b', '']])
+    expect(kept.droppedTrailingEmptyColumns).toBe(0)
   })
 
   it('trim 默认开启，去掉行首尾与字段两侧空格', () => {
@@ -135,5 +171,26 @@ describe('formatSecretText', () => {
   it('上游是 | 分隔、只要第 3 列 2FA 的场景', () => {
     const out = formatSecretText('u1|p1|token1\nu2|p2|token2', { template: '{3}' })
     expect(out.text).toBe('token1\ntoken2')
+  })
+
+  it('上游编号列表 + 行尾多余 |：去编号、去尾随空列后按 ---- 输出', () => {
+    const raw = [
+      '1. alice@example.com|pw1|vault1@hotmail.com|aaaa bbbb cccc|',
+      '2. bob@example.com|pw2|vault2@hotmail.com|dddd eeee|',
+      '10. carol@example.com|pw3|vault3@hotmail.com|ffff gggg|',
+    ].join('\n')
+    const expected = [
+      'alice@example.com----pw1----vault1@hotmail.com----aaaa bbbb cccc',
+      'bob@example.com----pw2----vault2@hotmail.com----dddd eeee',
+      'carol@example.com----pw3----vault3@hotmail.com----ffff gggg',
+    ].join('\n')
+    const byDefault = formatSecretText(raw)
+    expect(byDefault.delimiter).toBe('|')
+    expect(byDefault.maxCols).toBe(4)
+    expect(byDefault.strippedLineNumbers).toBe(3)
+    expect(byDefault.droppedTrailingEmptyColumns).toBe(3)
+    expect(byDefault.text).toBe(expected)
+    // The user's own template against the cleaned columns gives the same result.
+    expect(formatSecretText(raw, { template: '{1}----{2}----{3}----{4}' }).text).toBe(expected)
   })
 })

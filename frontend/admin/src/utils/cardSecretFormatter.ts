@@ -5,7 +5,10 @@
  * auto-detect the delimiter between fields (----, |, Tab, :, comma, semicolon),
  * split each line into columns, then rebuild every line from a {1}/{2}/…
  * template so fields can be extracted or reordered before the secrets are
- * stored. Everything runs locally; no secret ever leaves the browser here.
+ * stored. Two upstream quirks are also cleaned up by default: leading list
+ * numbering ("1. ", "2、", "(3) ") and empty trailing columns left by a
+ * trailing delimiter ("a|b|c|"). Everything runs locally; no secret ever
+ * leaves the browser here.
  */
 
 export const CARD_SECRET_MAX_INPUT_CHARS = 2 * 1024 * 1024
@@ -32,6 +35,10 @@ export interface ParseSecretLinesOptions {
   trim?: boolean
   dedup?: boolean
   skipEmpty?: boolean
+  /** Remove leading list numbering such as "1. ", "2、" or "(3) ". Defaults to true. */
+  stripLineNumbers?: boolean
+  /** Drop empty fields produced by a trailing delimiter ("a|b|" -> ["a", "b"]). Defaults to true. */
+  dropTrailingEmptyColumns?: boolean
 }
 
 export interface ParsedSecretLines {
@@ -40,6 +47,8 @@ export interface ParsedSecretLines {
   maxCols: number
   dupCount: number
   emptyCount: number
+  strippedLineNumbers: number
+  droppedTrailingEmptyColumns: number
 }
 
 export interface FormatSecretTextOptions extends ParseSecretLinesOptions {
@@ -54,6 +63,8 @@ export interface FormattedSecretText {
   maxCols: number
   dupCount: number
   emptyCount: number
+  strippedLineNumbers: number
+  droppedTrailingEmptyColumns: number
 }
 
 /** Sample upstream lines used by the assistant's "load sample" action. */
@@ -68,6 +79,18 @@ function resolveDelimiter(delimiter: string | 'auto', text: string): string {
   if (delimiter === 'auto') return detectDelimiter(text)
   if (delimiter === '\\t') return '\t'
   return delimiter
+}
+
+/**
+ * Leading list numbering pasted from upstream sheets: "1. ", "10) ", "2、",
+ * "(3) ", "[4] ". The separator after the digits must be followed by
+ * whitespace or end-of-line, so values like "1.5----x" or "2024.01----x"
+ * are left untouched.
+ */
+const LINE_NUMBER_PREFIX_RE = /^\s*(?:\(\d{1,6}\)|\[\d{1,6}\]|\d{1,6}(?:[.．)）](?=\s|$)|、))\s*/
+
+export function stripLineNumberPrefix(line: string): string {
+  return String(line || '').replace(LINE_NUMBER_PREFIX_RE, '')
 }
 
 /** Pick the candidate delimiter that splits the sampled lines most consistently. */
@@ -96,7 +119,14 @@ export function detectDelimiter(text: string): string {
 
 /** Split pasted text into per-line columns, with the same guards the source tool applies. */
 export function parseSecretLines(text: string, options: ParseSecretLinesOptions = {}): ParsedSecretLines {
-  const { delimiter = 'auto', trim = true, dedup = true, skipEmpty = true } = options
+  const {
+    delimiter = 'auto',
+    trim = true,
+    dedup = true,
+    skipEmpty = true,
+    stripLineNumbers = true,
+    dropTrailingEmptyColumns = true,
+  } = options
   const raw = String(text || '')
   if (raw.length > CARD_SECRET_MAX_INPUT_CHARS) {
     throw new CardSecretFormatError('too-large')
@@ -112,27 +142,43 @@ export function parseSecretLines(text: string, options: ParseSecretLinesOptions 
   let maxCols = 0
   let dupCount = 0
   let emptyCount = 0
+  let strippedLineNumbers = 0
+  let droppedTrailingEmptyColumns = 0
 
   for (const rawLine of rawLines) {
-    const line = trim ? rawLine.trim() : rawLine
+    let line = trim ? rawLine.trim() : rawLine
+    if (stripLineNumbers) {
+      const stripped = stripLineNumberPrefix(line)
+      if (stripped !== line) strippedLineNumbers++
+      line = trim ? stripped.trim() : stripped
+    }
     if (!line) {
       emptyCount++
       if (!skipEmpty) rows.push([''])
       continue
     }
+    const cols = line.split(effectiveDelim).map((col) => (trim ? col.trim() : col))
+    if (dropTrailingEmptyColumns) {
+      while (cols.length > 1 && cols[cols.length - 1]!.trim() === '') {
+        cols.pop()
+        droppedTrailingEmptyColumns++
+      }
+    }
     if (dedup) {
-      if (seen.has(line)) {
+      // Dedup on the normalized columns so lines differing only by list
+      // numbering or a trailing delimiter still collapse to one secret.
+      const key = cols.join('\u0000')
+      if (seen.has(key)) {
         dupCount++
         continue
       }
-      seen.add(line)
+      seen.add(key)
     }
-    const cols = line.split(effectiveDelim).map((col) => (trim ? col.trim() : col))
     if (cols.length > maxCols) maxCols = cols.length
     rows.push(cols)
   }
 
-  return { rows, delimiter: effectiveDelim, maxCols, dupCount, emptyCount }
+  return { rows, delimiter: effectiveDelim, maxCols, dupCount, emptyCount, strippedLineNumbers, droppedTrailingEmptyColumns }
 }
 
 /** Rebuild each row from a template like `{1}----{2}`; empty template joins with `----`. */
@@ -163,5 +209,7 @@ export function formatSecretText(text: string, options: FormatSecretTextOptions 
     maxCols: parsed.maxCols,
     dupCount: parsed.dupCount,
     emptyCount: parsed.emptyCount,
+    strippedLineNumbers: parsed.strippedLineNumbers,
+    droppedTrailingEmptyColumns: parsed.droppedTrailingEmptyColumns,
   }
 }
