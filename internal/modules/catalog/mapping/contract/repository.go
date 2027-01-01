@@ -9,10 +9,12 @@ import (
 )
 
 // ListFilter 是商品映射列表筛选条件。
+// PriceChange 取值：changed（有变动记录）/ pending（有待确认变动）/ up（有待确认涨价）/ down（有待确认降价）。
 type ListFilter struct {
 	ConnectionID   uint
 	UpstreamStatus string
 	ProductStatus  string
+	PriceChange    string
 	Search         string
 	Page           int
 	PageSize       int
@@ -149,4 +151,28 @@ type UpstreamNewProductRepository interface {
 	ListPending(filter NewProductFilter) ([]mappingdomain.UpstreamNewProduct, int64, error)
 	// Ignore 把指定商品标记为忽略，后续扫描不再提示。
 	Ignore(connectionID uint, upstreamProductIDs []uint) error
+}
+
+// PriceChangeSummary 是某映射待确认价格变动的汇总（列表页角标用）。
+type PriceChangeSummary struct {
+	ProductMappingID       uint
+	PendingCount           int
+	PendingUpCount         int
+	PendingDownCount       int
+	LatestPendingAt        *time.Time
+	LatestPendingDirection string
+}
+
+// PriceChangeRepository 是上游价格变动记录的持久化端口。
+type PriceChangeRepository interface {
+	Create(change *mappingdomain.UpstreamPriceChange) error
+	// ListByMapping 按检测时间倒序返回某映射的全部变动历史（含已确认）。
+	ListByMapping(mappingID uint, page int, pageSize int) ([]mappingdomain.UpstreamPriceChange, int64, error)
+	// ListLatestBySKUMappingIDs 返回每个 SKU 映射各一条最新变动（按检测时间倒序）。
+	ListLatestBySKUMappingIDs(skuMappingIDs []uint) ([]mappingdomain.UpstreamPriceChange, error)
+	// SummarizeByMappingIDs 批量统计各映射的待确认变动，给商品映射列表页显示角标。
+	SummarizeByMappingIDs(mappingIDs []uint) (map[uint]PriceChangeSummary, error)
+	// Confirm 把记录置为已确认；changeID 为 0 时确认该映射下全部待确认记录。
+	// 返回实际更新行数；指定 changeID 不存在时返回 ErrPriceChangeNotFound。
+	Confirm(mappingID uint, changeID uint, now time.Time) (int64, error)
 }

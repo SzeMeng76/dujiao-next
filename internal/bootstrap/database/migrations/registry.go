@@ -102,6 +102,7 @@ func AutoMigrate() error {
 		&mappingdomain.MaintenanceRun{},
 		&mappingdomain.MaintenanceChange{},
 		&mappingdomain.UpstreamNewProduct{},
+		&mappingdomain.UpstreamPriceChange{},
 		&procurementdomain.Order{},
 		&downstreamcallbackdomain.OrderRef{},
 		&reconciliationdomain.Job{},

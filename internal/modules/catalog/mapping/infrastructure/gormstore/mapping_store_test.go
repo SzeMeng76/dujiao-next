@@ -1,6 +1,7 @@
 package gormstore
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -425,5 +426,119 @@ func TestMaintenanceStoreListChangesByFilter(t *testing.T) {
 		if item.ConnectionID != 5 || item.Kind == mappingdomain.MaintenanceKindStock {
 			t.Fatalf("unexpected item: %+v", item)
 		}
+	}
+}
+func createPriceChange(t *testing.T, store *PriceChangeStore, mapping *mappingdomain.Mapping, skuMappingID uint, localSKUID uint, upstreamSKUID uint, oldPrice int64, newPrice int64, direction string, status string, detectedAt time.Time) *mappingdomain.UpstreamPriceChange {
+	t.Helper()
+	change := &mappingdomain.UpstreamPriceChange{
+		ConnectionID:      mapping.ConnectionID,
+		ProductMappingID:  mapping.ID,
+		SKUMappingID:      skuMappingID,
+		LocalProductID:    mapping.LocalProductID,
+		UpstreamProductID: mapping.UpstreamProductID,
+		LocalSKUID:        localSKUID,
+		UpstreamSKUID:     upstreamSKUID,
+		OldPrice:          money.FromDecimal(decimal.NewFromInt(oldPrice)),
+		NewPrice:          money.FromDecimal(decimal.NewFromInt(newPrice)),
+		Direction:         direction,
+		Status:            status,
+		DetectedAt:        detectedAt,
+	}
+	if status == mappingdomain.PriceChangeStatusConfirmed {
+		confirmedAt := detectedAt.Add(time.Hour)
+		change.ConfirmedAt = &confirmedAt
+	}
+	if err := store.Create(change); err != nil {
+		t.Fatalf("create price change failed: %v", err)
+	}
+	return change
+}
+
+func TestPriceChangeStoreFilterSummaryLatestAndConfirm(t *testing.T) {
+	store, _, db := setupMappingStoreTest(t)
+	if err := db.AutoMigrate(&mappingdomain.UpstreamPriceChange{}); err != nil {
+		t.Fatalf("migrate price change model failed: %v", err)
+	}
+	priceStore := NewPriceChangeStore(db)
+
+	productA := createMappedProduct(t, db, "price-change-a", "价格变动甲")
+	productB := createMappedProduct(t, db, "price-change-b", "价格变动乙")
+	mappingA := createMapping(t, store, 1, productA.ID, 1001, mappingdomain.UpstreamStatusActive, true)
+	mappingB := createMapping(t, store, 1, productB.ID, 1002, mappingdomain.UpstreamStatusActive, true)
+
+	base := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	c1 := createPriceChange(t, priceStore, mappingA, 11, 101, 201, 100, 120, mappingdomain.PriceChangeDirectionUp, mappingdomain.PriceChangeStatusPending, base)
+	c2 := createPriceChange(t, priceStore, mappingA, 11, 101, 201, 120, 132, mappingdomain.PriceChangeDirectionUp, mappingdomain.PriceChangeStatusPending, base.Add(time.Hour))
+	c3 := createPriceChange(t, priceStore, mappingA, 12, 102, 202, 50, 40, mappingdomain.PriceChangeDirectionDown, mappingdomain.PriceChangeStatusPending, base.Add(2*time.Hour))
+	createPriceChange(t, priceStore, mappingA, 11, 101, 201, 80, 70, mappingdomain.PriceChangeDirectionDown, mappingdomain.PriceChangeStatusConfirmed, base.Add(-time.Hour))
+	createPriceChange(t, priceStore, mappingB, 21, 103, 203, 10, 15, mappingdomain.PriceChangeDirectionUp, mappingdomain.PriceChangeStatusPending, base)
+
+	// 列表筛选：total 是筛选后总数。
+	for filter, want := range map[string]int64{"up": 2, "down": 1, "pending": 2, "changed": 2} {
+		_, total, err := store.List(mappingcontract.ListFilter{PriceChange: filter})
+		if err != nil || total != want {
+			t.Fatalf("list price_change=%s: total=%d err=%v, want %d", filter, total, err, want)
+		}
+	}
+
+	summaries, err := priceStore.SummarizeByMappingIDs([]uint{mappingA.ID, mappingB.ID})
+	if err != nil {
+		t.Fatalf("summarize failed: %v", err)
+	}
+	summaryA := summaries[mappingA.ID]
+	if summaryA.PendingCount != 3 || summaryA.PendingUpCount != 2 || summaryA.PendingDownCount != 1 {
+		t.Fatalf("summary A = %+v, want pending 3 (up 2 / down 1)", summaryA)
+	}
+	if summaryA.LatestPendingAt == nil || summaryA.LatestPendingDirection != mappingdomain.PriceChangeDirectionDown {
+		t.Fatalf("summary A latest = %v/%q, want latest pending down", summaryA.LatestPendingAt, summaryA.LatestPendingDirection)
+	}
+	summaryB := summaries[mappingB.ID]
+	if summaryB.PendingCount != 1 || summaryB.PendingUpCount != 1 || summaryB.PendingDownCount != 0 {
+		t.Fatalf("summary B = %+v, want pending 1 (up 1 / down 0)", summaryB)
+	}
+
+	latest, err := priceStore.ListLatestBySKUMappingIDs([]uint{11, 12})
+	if err != nil {
+		t.Fatalf("list latest failed: %v", err)
+	}
+	latestBySKU := make(map[uint]uint, len(latest))
+	for _, item := range latest {
+		latestBySKU[item.SKUMappingID] = item.ID
+	}
+	if len(latest) != 2 || latestBySKU[11] != c2.ID || latestBySKU[12] != c3.ID {
+		t.Fatalf("latest = %v, want sku11->c2 sku12->c3", latestBySKU)
+	}
+
+	items, total, err := priceStore.ListByMapping(mappingA.ID, 1, 2)
+	if err != nil || total != 4 || len(items) != 2 {
+		t.Fatalf("list by mapping: len=%d total=%d err=%v, want 2/4", len(items), total, err)
+	}
+	if items[0].ID != c3.ID || items[1].ID != c2.ID {
+		t.Fatalf("list by mapping order = [%d %d], want [c3 c2]", items[0].ID, items[1].ID)
+	}
+
+	now := time.Now()
+	if _, err := priceStore.Confirm(mappingB.ID, c1.ID, now); !errors.Is(err, mappingcontract.ErrPriceChangeNotFound) {
+		t.Fatalf("confirm with wrong mapping: err=%v, want ErrPriceChangeNotFound", err)
+	}
+	confirmed, err := priceStore.Confirm(mappingA.ID, c1.ID, now)
+	if err != nil || confirmed != 1 {
+		t.Fatalf("confirm single: count=%d err=%v, want 1", confirmed, err)
+	}
+	confirmed, err = priceStore.Confirm(mappingA.ID, c1.ID, now)
+	if err != nil || confirmed != 0 {
+		t.Fatalf("confirm again must be idempotent: count=%d err=%v, want 0", confirmed, err)
+	}
+	confirmed, err = priceStore.Confirm(mappingA.ID, 0, now)
+	if err != nil || confirmed != 2 {
+		t.Fatalf("confirm all pending: count=%d err=%v, want 2", confirmed, err)
+	}
+
+	summaries, err = priceStore.SummarizeByMappingIDs([]uint{mappingA.ID})
+	if err != nil {
+		t.Fatalf("summarize after confirm failed: %v", err)
+	}
+	if summaries[mappingA.ID].PendingCount != 0 {
+		t.Fatalf("summary after confirm = %+v, want no pending", summaries[mappingA.ID])
 	}
 }

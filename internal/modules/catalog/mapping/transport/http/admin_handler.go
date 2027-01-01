@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	mappingapp "github.com/dujiao-next/internal/modules/catalog/mapping/application"
@@ -23,6 +24,9 @@ type ProductMappingService interface {
 	List(filter mappingcontract.ListFilter) ([]mappingdomain.Mapping, int64, error)
 	GetByID(id uint) (*mappingdomain.Mapping, error)
 	GetSKUMappings(mappingID uint) ([]mappingdomain.SKUMapping, error)
+	ListPriceChanges(mappingID uint, page int, pageSize int) ([]mappingdomain.UpstreamPriceChange, int64, error)
+	GetLatestPriceChanges(mappingID uint) ([]mappingdomain.UpstreamPriceChange, error)
+	ConfirmPriceChanges(mappingID uint, changeID uint) (int64, error)
 	ImportUpstreamProductWithAutoCategory(connectionID, upstreamProductID, categoryID uint, slug string, autoCreateCategory bool) (*mappingdomain.Mapping, error)
 	BatchImportUpstreamProducts(connectionID uint, upstreamProductIDs []uint, categoryID uint, autoCreateCategory bool) ([]mappingapp.BatchUpstreamProductImportOutcome, error)
 	SyncProduct(mappingID uint) error
@@ -75,12 +79,21 @@ func (h *AdminHandler) GetProductMappings(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.invalid_product_status", nil)
 		return
 	}
+	priceChange := c.Query("price_change")
+	if priceChange != "" {
+		validPriceChanges := map[string]bool{"changed": true, "pending": true, "up": true, "down": true}
+		if !validPriceChanges[priceChange] {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.invalid_price_change", nil)
+			return
+		}
+	}
 	search := c.Query("search")
 
 	mappings, total, err := h.service.List(mappingcontract.ListFilter{
 		ConnectionID:   connectionID,
 		UpstreamStatus: upstreamStatus,
 		ProductStatus:  productStatus,
+		PriceChange:    priceChange,
 		Search:         search,
 		Page:           page,
 		PageSize:       pageSize,
@@ -112,17 +125,82 @@ func (h *AdminHandler) GetProductMapping(c *gin.Context) {
 		return
 	}
 
-	// 同时返回 SKU 映射
+	// 同时返回 SKU 映射与各 SKU 最新价格变动
 	skuMappings, err := h.service.GetSKUMappings(mapping.ID)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.mapping_fetch_failed", err)
+		return
+	}
+	latestPriceChanges, err := h.service.GetLatestPriceChanges(mapping.ID)
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.mapping_fetch_failed", err)
 		return
 	}
 
 	response.Success(c, gin.H{
-		"mapping":      mapping,
-		"sku_mappings": skuMappings,
+		"mapping":              mapping,
+		"sku_mappings":         skuMappings,
+		"latest_price_changes": latestPriceChanges,
 	})
+}
+
+// ListProductMappingPriceChanges 某映射的价格变动历史（时间倒序，含已确认）。
+func (h *AdminHandler) ListProductMappingPriceChanges(c *gin.Context) {
+	id, err := ginutil.ParseParamUint(c, "id")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
+		return
+	}
+	mapping, err := h.service.GetByID(id)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.mapping_fetch_failed", err)
+		return
+	}
+	if mapping == nil {
+		ginutil.RespondError(c, response.CodeNotFound, "error.mapping_not_found", nil)
+		return
+	}
+	page, pageSize := ginutil.ParsePaginationWithKeys(c, "page", "page_size", 20)
+	items, total, err := h.service.ListPriceChanges(id, page, pageSize)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.mapping_fetch_failed", err)
+		return
+	}
+	pagination := response.BuildPagination(page, pageSize, total)
+	response.SuccessWithPage(c, items, pagination)
+}
+
+// ConfirmProductMappingPriceChangesRequest 确认价格变动请求。change_id 为 0 或省略时确认该映射全部待确认记录。
+type ConfirmProductMappingPriceChangesRequest struct {
+	ChangeID uint `json:"change_id"`
+}
+
+// ConfirmProductMappingPriceChanges 确认价格变动已知晓。
+func (h *AdminHandler) ConfirmProductMappingPriceChanges(c *gin.Context) {
+	id, err := ginutil.ParseParamUint(c, "id")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
+		return
+	}
+	var req ConfirmProductMappingPriceChangesRequest
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+	count, err := h.service.ConfirmPriceChanges(id, req.ChangeID)
+	if err != nil {
+		if errors.Is(err, mappingcontract.ErrMappingNotFound) {
+			ginutil.RespondError(c, response.CodeNotFound, "error.mapping_not_found", nil)
+			return
+		}
+		if errors.Is(err, mappingcontract.ErrPriceChangeNotFound) {
+			ginutil.RespondError(c, response.CodeNotFound, "error.price_change_not_found", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeInternal, "error.mapping_update_failed", err)
+		return
+	}
+	response.Success(c, gin.H{"confirmed": count})
 }
 
 // ImportUpstreamProductRequest 导入上游商品请求

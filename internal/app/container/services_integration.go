@@ -109,15 +109,16 @@ func (c *Container) initIntegrationServices() {
 	)
 	c.ContentMediaService = mediaCore
 	productMappingService, err := catalogmappingbootstrap.New(catalogmappingbootstrap.Dependencies{
-		Mappings:    c.ProductMappingRepo,
-		SKUMappings: c.SKUMappingRepo,
-		Products:    c.ProductRepo,
-		SKUs:        c.ProductSKURepo,
-		Categories:  c.CategoryRepo,
-		Connections: c.SiteConnectionService,
-		Media:       mediaCore,
-		Maintenance: c.MaintenanceRepo,
-		NewProducts: c.NewProductRepo,
+		Mappings:     c.ProductMappingRepo,
+		SKUMappings:  c.SKUMappingRepo,
+		Products:     c.ProductRepo,
+		SKUs:         c.ProductSKURepo,
+		Categories:   c.CategoryRepo,
+		Connections:  c.SiteConnectionService,
+		Media:        mediaCore,
+		Maintenance:  c.MaintenanceRepo,
+		NewProducts:  c.NewProductRepo,
+		PriceChanges: c.PriceChangeRepo,
 	})
 	if err != nil {
 		logger.Errorw("provider_init_product_mapping_failed", "error", err)

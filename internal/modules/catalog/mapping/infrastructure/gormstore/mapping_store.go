@@ -119,6 +119,16 @@ func (r *MappingStore) List(filter mappingcontract.ListFilter) ([]mappingdomain.
 	} else if filter.ProductStatus == "inactive" {
 		q = q.Where("product_mappings.is_active = ?", false)
 	}
+	switch filter.PriceChange {
+	case "changed":
+		q = q.Where("EXISTS (SELECT 1 FROM upstream_price_changes pc WHERE pc.product_mapping_id = product_mappings.id)")
+	case "pending":
+		q = q.Where("EXISTS (SELECT 1 FROM upstream_price_changes pc WHERE pc.product_mapping_id = product_mappings.id AND pc.status = ?)", mappingdomain.PriceChangeStatusPending)
+	case "up":
+		q = q.Where("EXISTS (SELECT 1 FROM upstream_price_changes pc WHERE pc.product_mapping_id = product_mappings.id AND pc.status = ? AND pc.direction = ?)", mappingdomain.PriceChangeStatusPending, mappingdomain.PriceChangeDirectionUp)
+	case "down":
+		q = q.Where("EXISTS (SELECT 1 FROM upstream_price_changes pc WHERE pc.product_mapping_id = product_mappings.id AND pc.status = ? AND pc.direction = ?)", mappingdomain.PriceChangeStatusPending, mappingdomain.PriceChangeDirectionDown)
+	}
 	if filter.Search != "" {
 		like := "%" + filter.Search + "%"
 		condition, argCount := gormutil.BuildLocalizedLikeCondition(r.db, nil, []string{"title_json"})
@@ -439,4 +449,135 @@ func (r *NewProductStore) Ignore(connectionID uint, upstreamProductIDs []uint) e
 	return r.db.Model(&mappingdomain.UpstreamNewProduct{}).
 		Where("connection_id = ? AND upstream_product_id IN ?", connectionID, upstreamProductIDs).
 		Update("status", mappingdomain.UpstreamNewProductIgnored).Error
+}
+
+// PriceChangeStore 是上游价格变动记录的 GORM 实现。
+type PriceChangeStore struct {
+	db *gorm.DB
+}
+
+var _ mappingcontract.PriceChangeRepository = (*PriceChangeStore)(nil)
+
+func NewPriceChangeStore(db *gorm.DB) *PriceChangeStore {
+	return &PriceChangeStore{db: db}
+}
+
+func (r *PriceChangeStore) Create(change *mappingdomain.UpstreamPriceChange) error {
+	if change == nil {
+		return nil
+	}
+	if change.DetectedAt.IsZero() {
+		change.DetectedAt = time.Now()
+	}
+	return r.db.Create(change).Error
+}
+
+func (r *PriceChangeStore) ListByMapping(mappingID uint, page int, pageSize int) ([]mappingdomain.UpstreamPriceChange, int64, error) {
+	query := r.db.Model(&mappingdomain.UpstreamPriceChange{}).Where("product_mapping_id = ?", mappingID)
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	if pageSize > 200 {
+		pageSize = 200
+	}
+
+	var items []mappingdomain.UpstreamPriceChange
+	if err := query.Order("detected_at DESC, id DESC").
+		Limit(pageSize).
+		Offset((page - 1) * pageSize).
+		Find(&items).Error; err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+func (r *PriceChangeStore) ListLatestBySKUMappingIDs(skuMappingIDs []uint) ([]mappingdomain.UpstreamPriceChange, error) {
+	if len(skuMappingIDs) == 0 {
+		return nil, nil
+	}
+	var rows []mappingdomain.UpstreamPriceChange
+	if err := r.db.Where("sku_mapping_id IN ?", skuMappingIDs).
+		Order("detected_at DESC, id DESC").
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	seen := make(map[uint]struct{}, len(skuMappingIDs))
+	latest := make([]mappingdomain.UpstreamPriceChange, 0, len(skuMappingIDs))
+	for _, row := range rows {
+		if _, ok := seen[row.SKUMappingID]; ok {
+			continue
+		}
+		seen[row.SKUMappingID] = struct{}{}
+		latest = append(latest, row)
+	}
+	return latest, nil
+}
+
+func (r *PriceChangeStore) SummarizeByMappingIDs(mappingIDs []uint) (map[uint]mappingcontract.PriceChangeSummary, error) {
+	out := make(map[uint]mappingcontract.PriceChangeSummary, len(mappingIDs))
+	if len(mappingIDs) == 0 {
+		return out, nil
+	}
+	var rows []mappingdomain.UpstreamPriceChange
+	if err := r.db.Where("product_mapping_id IN ? AND status = ?", mappingIDs, mappingdomain.PriceChangeStatusPending).
+		Order("detected_at DESC, id DESC").
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		row := rows[i]
+		summary := out[row.ProductMappingID]
+		summary.ProductMappingID = row.ProductMappingID
+		summary.PendingCount++
+		switch row.Direction {
+		case mappingdomain.PriceChangeDirectionUp:
+			summary.PendingUpCount++
+		case mappingdomain.PriceChangeDirectionDown:
+			summary.PendingDownCount++
+		}
+		if summary.LatestPendingAt == nil {
+			detectedAt := row.DetectedAt
+			summary.LatestPendingAt = &detectedAt
+			summary.LatestPendingDirection = row.Direction
+		}
+		out[row.ProductMappingID] = summary
+	}
+	return out, nil
+}
+
+func (r *PriceChangeStore) Confirm(mappingID uint, changeID uint, now time.Time) (int64, error) {
+	if mappingID == 0 {
+		return 0, mappingcontract.ErrPriceChangeNotFound
+	}
+	if changeID > 0 {
+		var count int64
+		if err := r.db.Model(&mappingdomain.UpstreamPriceChange{}).
+			Where("id = ? AND product_mapping_id = ?", changeID, mappingID).
+			Count(&count).Error; err != nil {
+			return 0, err
+		}
+		if count == 0 {
+			return 0, mappingcontract.ErrPriceChangeNotFound
+		}
+	}
+	query := r.db.Model(&mappingdomain.UpstreamPriceChange{}).
+		Where("product_mapping_id = ? AND status = ?", mappingID, mappingdomain.PriceChangeStatusPending)
+	if changeID > 0 {
+		query = query.Where("id = ?", changeID)
+	}
+	result := query.Updates(map[string]interface{}{
+		"status":       mappingdomain.PriceChangeStatusConfirmed,
+		"confirmed_at": now,
+		"updated_at":   now,
+	})
+	return result.RowsAffected, result.Error
 }

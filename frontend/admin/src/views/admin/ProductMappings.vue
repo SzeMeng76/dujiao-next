@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDebounceFn } from '@vueuse/core'
 import { adminAPI } from '@/api/admin'
-import type { AdminProductMapping, AdminSiteConnection, AdminCategory, AdminProduct, AdminProductSKU } from '@/api/types'
+import type { AdminProductMapping, AdminSiteConnection, AdminCategory, AdminProduct, AdminProductSKU, AdminUpstreamPriceChange } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
@@ -32,7 +32,7 @@ const categoryOptions = computed(() => flattenAdminCategories(categories.value).
   selectable: isAdminProductCategorySelectable(item.category, categoryChildCountMap.value),
 })))
 const pagination = reactive({ page: 1, page_size: 20, total: 0, total_page: 1 })
-const filters = reactive({ connection_id: '__all__', upstream_status: '__all__', product_status: '__all__', search: '' })
+const filters = reactive({ connection_id: '__all__', upstream_status: '__all__', product_status: '__all__', price_change: '__all__', search: '' })
 const syncingId = ref<number | null>(null)
 
 // Expand detail
@@ -40,6 +40,7 @@ const expandedMappingId = ref<number | null>(null)
 const detailLoading = ref(false)
 
 interface SkuMapping {
+  id: number
   local_sku_id: number
   upstream_sku_id: number
   upstream_price: number
@@ -50,6 +51,7 @@ interface SkuMapping {
 interface MappingDetail {
   mapping: AdminProductMapping
   sku_mappings: SkuMapping[]
+  latest_price_changes?: AdminUpstreamPriceChange[]
 }
 
 interface UpstreamSku {
@@ -81,6 +83,23 @@ interface UpstreamCategory {
 }
 
 const detailData = ref<MappingDetail | null>(null)
+
+// 价格变动历史与确认状态（只跟随当前展开的详情）
+const showPriceHistory = ref(false)
+const priceHistoryLoading = ref(false)
+const priceHistoryItems = ref<AdminUpstreamPriceChange[]>([])
+const priceHistoryTotal = ref(0)
+const priceHistoryPage = ref(1)
+const confirmingPriceChangeId = ref<number | null>(null)
+const confirmingAllPriceChanges = ref(false)
+
+const resetPriceHistory = () => {
+  showPriceHistory.value = false
+  priceHistoryLoading.value = false
+  priceHistoryItems.value = []
+  priceHistoryTotal.value = 0
+  priceHistoryPage.value = 1
+}
 
 // Import dialog
 const showImportModal = ref(false)
@@ -171,18 +190,24 @@ const getCategoryOptionName = (category: AdminCategory) => {
 
 // --- Detail expand ---
 
+const reloadMappingDetail = async (mappingId: number) => {
+  const res = await adminAPI.getProductMapping(mappingId)
+  detailData.value = res.data.data as unknown as MappingDetail
+}
+
 const toggleMappingExpand = async (mapping: AdminProductMapping & { product?: AdminProduct }) => {
   if (expandedMappingId.value === mapping.id) {
     expandedMappingId.value = null
     detailData.value = null
+    resetPriceHistory()
     return
   }
   expandedMappingId.value = mapping.id
   detailLoading.value = true
   detailData.value = null
+  resetPriceHistory()
   try {
-    const res = await adminAPI.getProductMapping(mapping.id)
-    detailData.value = res.data.data as unknown as MappingDetail
+    await reloadMappingDetail(mapping.id)
   } catch {
     detailData.value = null
   } finally {
@@ -200,6 +225,127 @@ const skuMappingByLocalId = computed(() => {
   }
   return map
 })
+
+// Build a lookup: sku_mapping_id -> 最新价格变动
+const latestPriceChangeBySkuMappingId = computed(() => {
+  const map: Record<number, AdminUpstreamPriceChange> = {}
+  if (detailData.value?.latest_price_changes) {
+    for (const change of detailData.value.latest_price_changes) {
+      map[change.sku_mapping_id] = change
+    }
+  }
+  return map
+})
+
+const getLatestPriceChange = (localSkuId: number): AdminUpstreamPriceChange | undefined => {
+  const skuMapping = skuMappingByLocalId.value[localSkuId]
+  return skuMapping ? latestPriceChangeBySkuMappingId.value[skuMapping.id] : undefined
+}
+
+const formatPriceChangeDelta = (change: AdminUpstreamPriceChange) => {
+  const oldPrice = Number(change.old_price)
+  const newPrice = Number(change.new_price)
+  if (Number.isNaN(oldPrice) || Number.isNaN(newPrice)) return '-'
+  const delta = newPrice - oldPrice
+  const sign = delta > 0 ? '+' : ''
+  const deltaText = `${sign}${delta.toFixed(2)}`
+  return oldPrice > 0 ? `${deltaText} (${sign}${(delta / oldPrice * 100).toFixed(2)}%)` : deltaText
+}
+
+// 涨价对采购方是风险（红色），降价是收益（绿色）
+const priceChangeDirectionClass = (change: AdminUpstreamPriceChange) =>
+  change.direction === 'up' ? 'text-red-600' : 'text-emerald-600'
+
+const loadPriceHistory = async (mappingId: number, page = 1, replace = false) => {
+  priceHistoryLoading.value = true
+  try {
+    const res = await adminAPI.getProductMappingPriceChanges(mappingId, { page, page_size: 20 })
+    if (expandedMappingId.value !== mappingId) return
+    const items = (res.data.data as AdminUpstreamPriceChange[]) || []
+    priceHistoryItems.value = replace || page === 1 ? items : [...priceHistoryItems.value, ...items]
+    priceHistoryPage.value = page
+    const pagination = res.data.pagination
+    if (pagination) priceHistoryTotal.value = pagination.total
+  } catch {
+    if (page === 1) priceHistoryItems.value = []
+  } finally {
+    priceHistoryLoading.value = false
+  }
+}
+
+const togglePriceHistory = async (mapping: AdminProductMapping & { product?: AdminProduct }) => {
+  if (showPriceHistory.value) {
+    showPriceHistory.value = false
+    return
+  }
+  showPriceHistory.value = true
+  if (priceHistoryItems.value.length === 0) {
+    await loadPriceHistory(mapping.id, 1, true)
+  }
+}
+
+// 确认成功后先在本地列表扣减角标计数，再以服务端详情为准刷新展开区。
+const applyConfirmedLocally = (mappingId: number, change?: AdminUpstreamPriceChange) => {
+  const target = mappings.value.find((item) => item.id === mappingId)
+  if (!target) return
+  if (!change) {
+    target.price_change_pending_count = 0
+    target.price_change_pending_up_count = 0
+    target.price_change_pending_down_count = 0
+    target.latest_price_change_at = undefined
+    target.latest_price_change_direction = undefined
+    return
+  }
+  target.price_change_pending_count = Math.max(0, (target.price_change_pending_count || 0) - 1)
+  if (change.direction === 'up') {
+    target.price_change_pending_up_count = Math.max(0, (target.price_change_pending_up_count || 0) - 1)
+  } else {
+    target.price_change_pending_down_count = Math.max(0, (target.price_change_pending_down_count || 0) - 1)
+  }
+  if ((target.price_change_pending_count || 0) <= 0) {
+    target.latest_price_change_at = undefined
+    target.latest_price_change_direction = undefined
+  }
+}
+
+const reloadAfterPriceChangeConfirm = async (mappingId: number) => {
+  if (expandedMappingId.value === mappingId) {
+    await reloadMappingDetail(mappingId)
+    if (showPriceHistory.value) {
+      await loadPriceHistory(mappingId, 1, true)
+    }
+  }
+}
+
+const handleConfirmPriceChange = async (mapping: AdminProductMapping & { product?: AdminProduct }, change: AdminUpstreamPriceChange | undefined) => {
+  if (!change || confirmingPriceChangeId.value !== null) return
+  confirmingPriceChangeId.value = change.id
+  try {
+    await adminAPI.confirmProductMappingPriceChanges(mapping.id, change.id)
+    notifySuccess(t('productMappings.priceChange.confirmSuccess'))
+    applyConfirmedLocally(mapping.id, change)
+    await reloadAfterPriceChangeConfirm(mapping.id)
+  } catch (err: any) {
+    notifyError(t('productMappings.priceChange.confirmFailed') + ': ' + (err?.response?.data?.message || err?.message || ''))
+  } finally {
+    confirmingPriceChangeId.value = null
+  }
+}
+
+const handleConfirmAllPriceChanges = async (mapping: AdminProductMapping & { product?: AdminProduct }) => {
+  if (confirmingAllPriceChanges.value) return
+  confirmingAllPriceChanges.value = true
+  try {
+    await adminAPI.confirmProductMappingPriceChanges(mapping.id)
+    notifySuccess(t('productMappings.priceChange.confirmSuccess'))
+    applyConfirmedLocally(mapping.id)
+    await reloadAfterPriceChangeConfirm(mapping.id)
+  } catch (err: any) {
+    notifyError(t('productMappings.priceChange.confirmFailed') + ': ' + (err?.response?.data?.message || err?.message || ''))
+  } finally {
+    confirmingAllPriceChanges.value = false
+  }
+}
 
 const getConnectionExchangeRate = (connectionId: number): number => {
   const conn = connections.value.find((c) => c.id === connectionId)
@@ -231,16 +377,19 @@ const fetchMappings = async (page = 1, options: ListFetchOptions = {}) => {
   if (!options.preserveRows) loading.value = true
   expandedMappingId.value = null
   detailData.value = null
+  resetPriceHistory()
   selectedMappingIds.value = new Set()
   try {
     const connId = normalizeFilterValue(filters.connection_id)
     const us = normalizeFilterValue(filters.upstream_status)
     const ps = normalizeFilterValue(filters.product_status)
+    const pc = normalizeFilterValue(filters.price_change)
     const res = await adminAPI.getProductMappings({
       page, page_size: pagination.page_size,
       connection_id: connId || undefined,
       upstream_status: us || undefined,
       product_status: ps || undefined,
+      price_change: pc || undefined,
       search: filters.search || undefined,
     })
     mappings.value = (res.data.data as (AdminProductMapping & { product?: AdminProduct })[]) || []
@@ -833,6 +982,18 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
             <SelectItem value="inactive">{{ t('productMappings.filter.productInactive') }}</SelectItem>
           </SelectContent>
         </Select>
+        <Select v-model="filters.price_change" @update:modelValue="handleFilterChange">
+          <SelectTrigger class="h-9 w-full sm:w-[180px]">
+            <SelectValue :placeholder="t('productMappings.filter.priceChangePlaceholder')" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">{{ t('productMappings.filter.allPriceChanges') }}</SelectItem>
+            <SelectItem value="pending">{{ t('productMappings.filter.priceChangePending') }}</SelectItem>
+            <SelectItem value="up">{{ t('productMappings.filter.priceChangeUp') }}</SelectItem>
+            <SelectItem value="down">{{ t('productMappings.filter.priceChangeDown') }}</SelectItem>
+            <SelectItem value="changed">{{ t('productMappings.filter.priceChangeChanged') }}</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
     </div>
 
@@ -908,6 +1069,13 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
               >
                 {{ t('productMappings.upstreamStatus.deleted') }}
               </span>
+              <span
+                v-if="(mapping.price_change_pending_count || 0) > 0"
+                class="shrink-0 inline-flex rounded-full border px-2 py-0.5 text-[10px]"
+                :class="(mapping.price_change_pending_up_count || 0) > 0 ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-700'"
+              >
+                {{ t('productMappings.priceChange.pendingBadge', { count: mapping.price_change_pending_count || 0 }) }}
+              </span>
             </div>
             <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span>{{ t('productMappings.columns.connection') }}: <span class="text-foreground">{{ getConnectionName(mapping.connection_id) }}</span></span>
@@ -915,6 +1083,10 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
               <span>{{ t('productMappings.detail.localPrice') }}: <span class="font-mono text-foreground">{{ getLocalPriceRange(mapping) }}</span></span>
               <span>SKU: <span class="text-foreground">{{ getLocalSkuCount(mapping) }}</span></span>
               <span>{{ t('productMappings.columns.lastSynced') }}: {{ formatTime((mapping.last_synced_at ?? mapping.last_sync_at) as string | undefined) }}</span>
+              <span v-if="(mapping.price_change_pending_count || 0) > 0">
+                {{ t('productMappings.priceChange.upDownSummary', { up: mapping.price_change_pending_up_count || 0, down: mapping.price_change_pending_down_count || 0 }) }}
+                · {{ t('productMappings.priceChange.pending') }}: {{ formatTime(mapping.latest_price_change_at) }}
+              </span>
             </div>
           </div>
 
@@ -940,17 +1112,30 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
           </div>
           <div v-else class="px-5 py-4">
             <!-- SKU comparison table -->
-            <h4 class="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              {{ t('productMappings.detail.skuComparison') }}
-            </h4>
+            <div class="mb-3 flex flex-wrap items-center gap-3">
+              <h4 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                {{ t('productMappings.detail.skuComparison') }}
+              </h4>
+              <Button
+                v-if="(mapping.price_change_pending_count || 0) > 0"
+                size="sm"
+                variant="outline"
+                class="h-7 text-xs"
+                :disabled="confirmingAllPriceChanges"
+                @click.stop="handleConfirmAllPriceChanges(mapping)"
+              >
+                {{ t('productMappings.priceChange.confirmAll') }}
+              </Button>
+            </div>
             <div class="overflow-x-auto rounded-lg border border-border">
-              <table class="min-w-[860px] w-full text-xs">
+              <table class="min-w-[1050px] w-full text-xs">
                 <thead>
                   <tr class="bg-muted/50 text-muted-foreground">
                     <th class="min-w-[160px] px-3 py-2.5 text-left font-medium">{{ t('productMappings.detail.skuCode') }}</th>
                     <th class="min-w-[220px] px-3 py-2.5 text-left font-medium">{{ t('productMappings.import.skuSpec') }}</th>
                     <th class="min-w-[120px] px-3 py-2.5 text-right font-medium">{{ t('productMappings.detail.localPrice') }}</th>
                     <th class="min-w-[120px] px-3 py-2.5 text-right font-medium">{{ t('productMappings.detail.upstreamPrice') }}</th>
+                    <th class="min-w-[190px] px-3 py-2.5 text-left font-medium">{{ t('productMappings.detail.priceChange') }}</th>
                     <th class="min-w-[120px] px-3 py-2.5 text-right font-medium">{{ t('productMappings.detail.costPrice') }}</th>
                     <th class="min-w-[120px] px-3 py-2.5 text-center font-medium">{{ t('productMappings.detail.priceDiff') }}</th>
                     <th class="min-w-[120px] px-3 py-2.5 text-center font-medium">{{ t('productMappings.detail.upstreamStock') }}</th>
@@ -959,7 +1144,7 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
                 </thead>
                 <tbody class="divide-y divide-border">
                   <tr v-if="!mapping.product?.skus?.length" >
-                    <td colspan="8" class="px-3 py-6 text-center text-muted-foreground">{{ t('productMappings.detail.noSkus') }}</td>
+                    <td colspan="9" class="px-3 py-6 text-center text-muted-foreground">{{ t('productMappings.detail.noSkus') }}</td>
                   </tr>
                   <tr
                     v-for="sku in (mapping.product?.skus as AdminProductSKU[] | undefined) || []"
@@ -973,6 +1158,43 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
                       <template v-if="skuMappingByLocalId[sku.id]">
                         <span class="text-foreground">{{ skuMappingByLocalId[sku.id]?.upstream_price }}</span>
                         <span v-if="getConnectionExchangeRate(mapping.connection_id) !== 1" class="ml-0.5 text-[10px] text-muted-foreground">&times;{{ getConnectionExchangeRate(mapping.connection_id) }}</span>
+                      </template>
+                      <span v-else class="text-muted-foreground">-</span>
+                    </td>
+                    <td class="min-w-[190px] px-3 py-2.5">
+                      <template v-if="getLatestPriceChange(sku.id)">
+                        <div class="font-mono text-foreground">{{ getLatestPriceChange(sku.id)?.old_price }} → {{ getLatestPriceChange(sku.id)?.new_price }}</div>
+                        <div
+                          class="font-mono font-medium"
+                          :class="getLatestPriceChange(sku.id)?.direction === 'up' ? 'text-red-600' : 'text-emerald-600'"
+                        >
+                          {{ formatPriceChangeDelta(getLatestPriceChange(sku.id)!) }}
+                        </div>
+                        <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                          <span
+                            v-if="getLatestPriceChange(sku.id)?.status === 'pending'"
+                            class="inline-flex rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"
+                          >
+                            {{ t('productMappings.priceChange.pending') }}
+                          </span>
+                          <span
+                            v-else
+                            class="inline-flex rounded-full border border-border bg-muted/30 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                          >
+                            {{ t('productMappings.priceChange.confirmed') }}
+                          </span>
+                          <span class="text-muted-foreground">{{ formatTime(getLatestPriceChange(sku.id)?.detected_at) }}</span>
+                          <Button
+                            v-if="getLatestPriceChange(sku.id)?.status === 'pending'"
+                            size="sm"
+                            variant="outline"
+                            class="h-6 px-2 text-[10px]"
+                            :disabled="confirmingPriceChangeId === getLatestPriceChange(sku.id)?.id"
+                            @click.stop="handleConfirmPriceChange(mapping, getLatestPriceChange(sku.id))"
+                          >
+                            {{ t('productMappings.priceChange.confirm') }}
+                          </Button>
+                        </div>
                       </template>
                       <span v-else class="text-muted-foreground">-</span>
                     </td>
@@ -1031,6 +1253,66 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
                 {{ t('productMappings.detail.fulfillmentType') }}:
                 <span class="text-foreground">{{ mapping.product.fulfillment_type }}</span>
               </span>
+            </div>
+
+            <!-- Price change history -->
+            <div class="mt-4 border-t border-border pt-4">
+              <div class="flex flex-wrap items-center gap-3">
+                <h5 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  {{ t('productMappings.priceChange.history') }}<span v-if="priceHistoryTotal > 0"> ({{ priceHistoryTotal }})</span>
+                </h5>
+                <Button size="sm" variant="outline" class="h-7 text-xs" :disabled="priceHistoryLoading" @click.stop="togglePriceHistory(mapping)">
+                  {{ showPriceHistory ? t('productMappings.priceChange.hideHistory') : t('productMappings.priceChange.showHistory') }}
+                </Button>
+              </div>
+              <div v-if="showPriceHistory" class="mt-3">
+                <div v-if="priceHistoryLoading && priceHistoryItems.length === 0" class="px-3 py-6 text-center text-xs text-muted-foreground">
+                  {{ t('admin.common.loading') }}
+                </div>
+                <div v-else-if="priceHistoryItems.length === 0" class="px-3 py-6 text-center text-xs text-muted-foreground">
+                  {{ t('productMappings.priceChange.emptyHistory') }}
+                </div>
+                <div v-else class="divide-y divide-border rounded-lg border border-border">
+                  <div v-for="item in priceHistoryItems" :key="item.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-xs">
+                    <span class="font-mono text-muted-foreground">#{{ item.local_sku_id }}</span>
+                    <span class="font-mono text-foreground">{{ item.old_price }} → {{ item.new_price }}</span>
+                    <span class="font-mono font-medium" :class="priceChangeDirectionClass(item)">{{ formatPriceChangeDelta(item) }}</span>
+                    <span
+                      v-if="item.status === 'pending'"
+                      class="inline-flex rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"
+                    >
+                      {{ t('productMappings.priceChange.pending') }}
+                    </span>
+                    <span
+                      v-else
+                      class="inline-flex rounded-full border border-border bg-muted/30 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                    >
+                      {{ t('productMappings.priceChange.confirmed') }}
+                    </span>
+                    <span class="text-muted-foreground">{{ formatTime(item.detected_at) }}</span>
+                    <Button
+                      v-if="item.status === 'pending'"
+                      size="sm"
+                      variant="outline"
+                      class="h-6 px-2 text-[10px]"
+                      :disabled="confirmingPriceChangeId === item.id"
+                      @click.stop="handleConfirmPriceChange(mapping, item)"
+                    >
+                      {{ t('productMappings.priceChange.confirm') }}
+                    </Button>
+                  </div>
+                </div>
+                <Button
+                  v-if="priceHistoryItems.length < priceHistoryTotal"
+                  size="sm"
+                  variant="outline"
+                  class="mt-3 h-7 text-xs"
+                  :disabled="priceHistoryLoading"
+                  @click.stop="loadPriceHistory(mapping.id, priceHistoryPage + 1)"
+                >
+                  {{ t('productMappings.priceChange.loadMore') }}
+                </Button>
+              </div>
             </div>
           </div>
         </div>

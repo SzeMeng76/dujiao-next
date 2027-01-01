@@ -715,3 +715,256 @@ func TestSyncProductFromDataUpdatesCostPriceWhenPriceApplyDisabled(t *testing.T)
 		t.Fatalf("product sale price must stay 100.00 when applyPrice is false, got %s", got)
 	}
 }
+
+// recordingPriceChangeRepo 记录被创建的价格变动，仅供测试断言。
+type recordingPriceChangeRepo struct {
+	mappingcontract.PriceChangeRepository
+	created []*mappingdomain.UpstreamPriceChange
+	err     error
+}
+
+func (r *recordingPriceChangeRepo) Create(change *mappingdomain.UpstreamPriceChange) error {
+	if r.err != nil {
+		return r.err
+	}
+	copied := *change
+	r.created = append(r.created, &copied)
+	return nil
+}
+
+func (r *recordingPriceChangeRepo) ListByMapping(_ uint, _ int, _ int) ([]mappingdomain.UpstreamPriceChange, int64, error) {
+	return nil, 0, nil
+}
+
+func (r *recordingPriceChangeRepo) ListLatestBySKUMappingIDs(ids []uint) ([]mappingdomain.UpstreamPriceChange, error) {
+	want := make(map[uint]struct{}, len(ids))
+	for _, id := range ids {
+		want[id] = struct{}{}
+	}
+	seen := make(map[uint]struct{})
+	var out []mappingdomain.UpstreamPriceChange
+	for i := len(r.created) - 1; i >= 0; i-- {
+		change := r.created[i]
+		if _, ok := want[change.SKUMappingID]; !ok {
+			continue
+		}
+		if _, dup := seen[change.SKUMappingID]; dup {
+			continue
+		}
+		seen[change.SKUMappingID] = struct{}{}
+		out = append(out, *change)
+	}
+	return out, nil
+}
+
+func (r *recordingPriceChangeRepo) SummarizeByMappingIDs(_ []uint) (map[uint]mappingcontract.PriceChangeSummary, error) {
+	return map[uint]mappingcontract.PriceChangeSummary{}, nil
+}
+
+func (r *recordingPriceChangeRepo) Confirm(_ uint, _ uint, _ time.Time) (int64, error) {
+	return 0, nil
+}
+
+func TestRecordUpstreamPriceChange(t *testing.T) {
+	mapping := &mappingdomain.Mapping{ID: 1, ConnectionID: 2, LocalProductID: 10, UpstreamProductID: 20}
+	now := time.Now()
+
+	t.Run("up", func(t *testing.T) {
+		repo := &recordingPriceChangeRepo{}
+		svc := &Service{priceChanges: repo}
+		skuMapping := mappingdomain.SKUMapping{
+			ID: 5, ProductMappingID: 1, LocalSKUID: 7, UpstreamSKUID: 99,
+			UpstreamPrice: money.FromDecimal(decimal.NewFromInt(10)),
+		}
+		svc.recordUpstreamPriceChange(mapping, skuMapping, decimal.NewFromInt(12), now)
+		if len(repo.created) != 1 {
+			t.Fatalf("created %d changes, want 1", len(repo.created))
+		}
+		got := repo.created[0]
+		if got.OldPrice.String() != "10.00" || got.NewPrice.String() != "12.00" {
+			t.Fatalf("price = %s -> %s, want 10.00 -> 12.00", got.OldPrice.String(), got.NewPrice.String())
+		}
+		if got.Direction != mappingdomain.PriceChangeDirectionUp || got.Status != mappingdomain.PriceChangeStatusPending {
+			t.Fatalf("direction/status = %q/%q, want up/pending", got.Direction, got.Status)
+		}
+		if got.ConnectionID != 2 || got.ProductMappingID != 1 || got.SKUMappingID != 5 || got.LocalProductID != 10 || got.UpstreamProductID != 20 || got.LocalSKUID != 7 || got.UpstreamSKUID != 99 {
+			t.Fatalf("change ids = %+v, want mapping/sku identifiers filled", got)
+		}
+		if !got.DetectedAt.Equal(now) {
+			t.Fatalf("detected_at = %v, want %v", got.DetectedAt, now)
+		}
+	})
+
+	t.Run("down", func(t *testing.T) {
+		repo := &recordingPriceChangeRepo{}
+		svc := &Service{priceChanges: repo}
+		skuMapping := mappingdomain.SKUMapping{
+			ID: 5, ProductMappingID: 1, LocalSKUID: 7, UpstreamSKUID: 99,
+			UpstreamPrice: money.FromDecimal(decimal.NewFromInt(10)),
+		}
+		svc.recordUpstreamPriceChange(mapping, skuMapping, decimal.NewFromInt(8), now)
+		if len(repo.created) != 1 || repo.created[0].Direction != mappingdomain.PriceChangeDirectionDown {
+			t.Fatalf("created = %+v, want one down change", repo.created)
+		}
+	})
+
+	t.Run("unchanged price is not recorded", func(t *testing.T) {
+		repo := &recordingPriceChangeRepo{}
+		svc := &Service{priceChanges: repo}
+		skuMapping := mappingdomain.SKUMapping{
+			ID: 5, ProductMappingID: 1, LocalSKUID: 7, UpstreamSKUID: 99,
+			UpstreamPrice: money.FromDecimal(decimal.NewFromInt(10)),
+		}
+		svc.recordUpstreamPriceChange(mapping, skuMapping, decimal.NewFromInt(10), now)
+		if len(repo.created) != 0 {
+			t.Fatalf("created %d changes, want 0", len(repo.created))
+		}
+	})
+
+	t.Run("zero old price is baseline only", func(t *testing.T) {
+		repo := &recordingPriceChangeRepo{}
+		svc := &Service{priceChanges: repo}
+		skuMapping := mappingdomain.SKUMapping{
+			ID: 5, ProductMappingID: 1, LocalSKUID: 7, UpstreamSKUID: 99,
+			UpstreamPrice: money.FromDecimal(decimal.Zero),
+		}
+		svc.recordUpstreamPriceChange(mapping, skuMapping, decimal.NewFromInt(12), now)
+		if len(repo.created) != 0 {
+			t.Fatalf("created %d changes, want 0 for baseline", len(repo.created))
+		}
+	})
+
+	t.Run("create failure does not panic", func(t *testing.T) {
+		repo := &recordingPriceChangeRepo{err: errors.New("db down")}
+		svc := &Service{priceChanges: repo}
+		skuMapping := mappingdomain.SKUMapping{
+			ID: 5, ProductMappingID: 1, LocalSKUID: 7, UpstreamSKUID: 99,
+			UpstreamPrice: money.FromDecimal(decimal.NewFromInt(10)),
+		}
+		svc.recordUpstreamPriceChange(mapping, skuMapping, decimal.NewFromInt(12), now)
+	})
+
+	t.Run("nil repository is a no-op", func(t *testing.T) {
+		svc := &Service{}
+		skuMapping := mappingdomain.SKUMapping{
+			ID: 5, ProductMappingID: 1, LocalSKUID: 7, UpstreamSKUID: 99,
+			UpstreamPrice: money.FromDecimal(decimal.NewFromInt(10)),
+		}
+		svc.recordUpstreamPriceChange(mapping, skuMapping, decimal.NewFromInt(12), now)
+	})
+}
+
+// 关闭「自动同步价格」时上游涨价仍要留待确认记录，本地售价保持不变。
+func TestSyncProductRecordsUpstreamPriceChangeWhenAutoSyncDisabled(t *testing.T) {
+	conn := &siteconnectiondomain.Connection{
+		ID:                 1,
+		ExchangeRate:       decimal.NewFromInt(1),
+		PriceMarkupPercent: decimal.NewFromInt(20),
+		AutoSyncPrice:      false,
+		PriceRoundingMode:  "none",
+	}
+	mapping := &mappingdomain.Mapping{ID: 1, ConnectionID: 1, LocalProductID: 10, UpstreamProductID: 20}
+	adapter := &parentCategoryAdapter{product: &upstream.UpstreamProduct{
+		ID:          20,
+		CategoryID:  1,
+		IsActive:    true,
+		PriceAmount: "12",
+		SKUs:        []upstream.UpstreamSKU{{ID: 99, SKUCode: "A", PriceAmount: "12", IsActive: true}},
+	}}
+	skus := &costSyncSKURepo{sku: &productdomain.ProductSKU{
+		ID:              1,
+		ProductID:       10,
+		SKUCode:         "A",
+		PriceAmount:     money.FromDecimal(decimal.NewFromInt(100)),
+		CostPriceAmount: money.FromDecimal(decimal.NewFromInt(50)),
+		IsActive:        true,
+	}}
+	products := &recordingProductRepo{product: &productdomain.Product{
+		ID:              10,
+		PriceAmount:     money.FromDecimal(decimal.NewFromInt(100)),
+		CostPriceAmount: money.FromDecimal(decimal.NewFromInt(50)),
+	}}
+	priceChanges := &recordingPriceChangeRepo{}
+	svc := &Service{
+		mappings:    staticMappingRepo{mapping: mapping},
+		connections: staticConnectionProvider{conn: conn, adapter: adapter},
+		products:    products,
+		skus:        skus,
+		skuMappings: &staticSKUMappingRepo{mappings: []mappingdomain.SKUMapping{
+			{ID: 5, ProductMappingID: 1, LocalSKUID: 1, UpstreamSKUID: 99,
+				UpstreamPrice: money.FromDecimal(decimal.NewFromInt(10))},
+		}},
+		priceChanges: priceChanges,
+	}
+
+	if err := svc.SyncProduct(1); err != nil {
+		t.Fatalf("sync failed: %v", err)
+	}
+	if len(priceChanges.created) != 1 {
+		t.Fatalf("created %d price changes, want 1", len(priceChanges.created))
+	}
+	got := priceChanges.created[0]
+	if got.Direction != mappingdomain.PriceChangeDirectionUp || got.OldPrice.String() != "10.00" || got.NewPrice.String() != "12.00" || got.Status != mappingdomain.PriceChangeStatusPending {
+		t.Fatalf("change = %+v, want pending up 10.00 -> 12.00", got)
+	}
+	if len(skus.updates) != 1 || skus.updates[0].PriceAmount.String() != "100.00" {
+		t.Fatalf("sale price must stay 100.00 when auto sync is off, got %+v", skus.updates)
+	}
+}
+
+// 批量同步路径在本轮不能安全算价（applyPrice=false）时同样要记录上游变动。
+func TestSyncProductFromDataRecordsPriceChangeWhenApplyPriceDisabled(t *testing.T) {
+	conn := &siteconnectiondomain.Connection{
+		ID:                 1,
+		ExchangeRate:       decimal.NewFromInt(1),
+		PriceMarkupPercent: decimal.NewFromInt(20),
+		AutoSyncPrice:      false,
+		PriceRoundingMode:  "none",
+	}
+	mapping := &mappingdomain.Mapping{ID: 1, ConnectionID: 1, LocalProductID: 10, UpstreamProductID: 20}
+	upProduct := &upstream.UpstreamProduct{
+		ID:          20,
+		CategoryID:  1,
+		IsActive:    true,
+		PriceAmount: "8",
+		SKUs:        []upstream.UpstreamSKU{{ID: 99, SKUCode: "A", PriceAmount: "8", IsActive: true}},
+	}
+	skus := &costSyncSKURepo{sku: &productdomain.ProductSKU{
+		ID:              1,
+		ProductID:       10,
+		SKUCode:         "A",
+		PriceAmount:     money.FromDecimal(decimal.NewFromInt(100)),
+		CostPriceAmount: money.FromDecimal(decimal.NewFromInt(50)),
+		IsActive:        true,
+	}}
+	products := &recordingProductRepo{product: &productdomain.Product{
+		ID:              10,
+		PriceAmount:     money.FromDecimal(decimal.NewFromInt(100)),
+		CostPriceAmount: money.FromDecimal(decimal.NewFromInt(50)),
+	}}
+	priceChanges := &recordingPriceChangeRepo{}
+	svc := &Service{
+		mappings: staticMappingRepo{mapping: mapping},
+		products: products,
+		skus:     skus,
+		skuMappings: &staticSKUMappingRepo{mappings: []mappingdomain.SKUMapping{
+			{ID: 5, ProductMappingID: 1, LocalSKUID: 1, UpstreamSKUID: 99,
+				UpstreamPrice: money.FromDecimal(decimal.NewFromInt(10))},
+		}},
+		priceChanges: priceChanges,
+	}
+
+	now := time.Now()
+	svc.syncProductFromData(mapping, conn, upProduct, &now, nil, false, nil)
+
+	if len(priceChanges.created) != 1 {
+		t.Fatalf("created %d price changes, want 1", len(priceChanges.created))
+	}
+	got := priceChanges.created[0]
+	if got.Direction != mappingdomain.PriceChangeDirectionDown || got.OldPrice.String() != "10.00" || got.NewPrice.String() != "8.00" || got.Status != mappingdomain.PriceChangeStatusPending {
+		t.Fatalf("change = %+v, want pending down 10.00 -> 8.00", got)
+	}
+	if len(skus.updates) != 1 || skus.updates[0].PriceAmount.String() != "100.00" {
+		t.Fatalf("sale price must stay 100.00 when applyPrice is disabled, got %+v", skus.updates)
+	}
+}

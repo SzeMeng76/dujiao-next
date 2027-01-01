@@ -156,6 +156,8 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/product-mappings/:id", Action: "*"},
 				{Object: "/admin/product-mappings/:id/sync", Action: "POST"},
 				{Object: "/admin/product-mappings/:id/status", Action: "PUT"},
+				{Object: "/admin/product-mappings/:id/price-changes", Action: "GET"},
+				{Object: "/admin/product-mappings/:id/price-changes/confirm", Action: "POST"},
 				{Object: "/admin/product-mappings/import", Action: "POST"},
 				{Object: "/admin/product-mappings/batch-import", Action: "POST"},
 				{Object: "/admin/product-mappings/batch-sync", Action: "POST"},

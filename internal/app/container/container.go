@@ -140,6 +140,7 @@ type Container struct {
 	SKUMappingRepo         *mappinggormstore.SKUMappingStore
 	MaintenanceRepo        *mappinggormstore.MaintenanceStore
 	NewProductRepo         *mappinggormstore.NewProductStore
+	PriceChangeRepo        *mappinggormstore.PriceChangeStore
 	ProcurementOrderRepo   *procurementgormstore.Store
 	DownstreamOrderRefRepo downstreamcallbackcontract.Repository
 	ReconciliationJobRepo  reconciliationcontract.JobRepository

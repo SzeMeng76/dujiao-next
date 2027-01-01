@@ -444,6 +444,8 @@ var messages = map[string]map[string]string{
 		"error.totp_cannot_reset_self":              "无法通过此入口重置自己的 2FA，请使用 admin-tool CLI",
 		"error.invalid_upstream_status":             "无效的上游状态参数",
 		"error.invalid_product_status":              "无效的商品状态参数",
+		"error.invalid_price_change":                "无效的价格变动筛选参数",
+		"error.price_change_not_found":              "价格变动记录不存在",
 	},
 	LocaleTW: {
 		"error.admin_api_token_ip_whitelist":             "IP 白名單最多 100 項，每項須為有效的 IPv4、IPv6 位址或 CIDR",
@@ -874,6 +876,8 @@ var messages = map[string]map[string]string{
 		"error.totp_cannot_reset_self":              "無法透過此入口重設自己的 2FA，請使用 admin-tool CLI",
 		"error.invalid_upstream_status":             "無效的上游狀態參數",
 		"error.invalid_product_status":              "無效的商品狀態參數",
+		"error.invalid_price_change":                "無效的價格變動篩選參數",
+		"error.price_change_not_found":              "價格變動記錄不存在",
 	},
 	LocaleEN: {
 		"error.admin_api_token_ip_whitelist":             "The IP allowlist accepts up to 100 valid IPv4/IPv6 addresses or CIDR ranges",
@@ -1304,6 +1308,8 @@ var messages = map[string]map[string]string{
 		"error.totp_cannot_reset_self":              "You cannot reset your own 2FA from this endpoint; use admin-tool CLI",
 		"error.invalid_upstream_status":             "Invalid upstream status parameter",
 		"error.invalid_product_status":              "Invalid product status parameter",
+		"error.invalid_price_change":                "Invalid price change filter parameter",
+		"error.price_change_not_found":              "Price change record not found",
 	},
 }
 

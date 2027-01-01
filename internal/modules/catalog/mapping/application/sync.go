@@ -179,6 +179,7 @@ func (s *Service) SyncProduct(mappingID uint) error {
 
 		// 更新 SKU 映射记录；价格解析失败时保留原上游价格，避免把 0 写进去。
 		if priceErr == nil {
+			s.recordUpstreamPriceChange(mapping, skuMappings[i], upPrice, now)
 			skuMappings[i].UpstreamPrice = money.FromDecimal(upPrice.Round(2))
 		}
 		skuMappings[i].UpstreamIsActive = upSKU.IsActive
@@ -823,6 +824,11 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 			continue
 		}
 		rec.recordSKUChange(mapping, upSKU, skuMappings[i].LocalSKUID, skuMappings[i].UpstreamStock, skuMappings[i].UpstreamIsActive)
+		detectedAt := time.Now()
+		if now != nil {
+			detectedAt = *now
+		}
+		s.recordUpstreamPriceChange(mapping, skuMappings[i], upPrice, detectedAt)
 		skuMappings[i].UpstreamPrice = money.FromDecimal(upPrice.Round(2))
 		skuMappings[i].UpstreamIsActive = upSKU.IsActive
 		skuMappings[i].StockSyncedAt = now
@@ -1229,4 +1235,92 @@ func (s *Service) ListMaintenanceChangesByFilter(filter mappingcontract.Maintena
 		filter.Page = 1
 	}
 	return s.maintenance.ListChangesByFilter(filter)
+}
+
+// recordUpstreamPriceChange 在覆盖 SKUMapping.UpstreamPrice 之前调用：
+// 上游价与已存价不一致时留一条待确认记录。检测只依赖上游原始价格，
+// 与「同步时自动更新售价」开关、分类加价是否可算都无关。
+// 旧价为 0 表示还没有基准（存量脏数据），不产生记录；新价由调用方保证已解析成功。
+// 记录失败只告警，不中断同步（与同步内其它写回的容错策略一致）。
+func (s *Service) recordUpstreamPriceChange(mapping *mappingdomain.Mapping, skuMapping mappingdomain.SKUMapping, newPrice decimal.Decimal, now time.Time) {
+	if s == nil || s.priceChanges == nil || mapping == nil || skuMapping.ID == 0 {
+		return
+	}
+	oldPrice := skuMapping.UpstreamPrice.Decimal
+	if oldPrice.LessThanOrEqual(decimal.Zero) {
+		return
+	}
+	newRounded := newPrice.Round(2)
+	if newRounded.Equal(oldPrice.Round(2)) {
+		return
+	}
+	direction := mappingdomain.PriceChangeDirectionDown
+	if newRounded.GreaterThan(oldPrice) {
+		direction = mappingdomain.PriceChangeDirectionUp
+	}
+	change := &mappingdomain.UpstreamPriceChange{
+		ConnectionID:      mapping.ConnectionID,
+		ProductMappingID:  mapping.ID,
+		SKUMappingID:      skuMapping.ID,
+		LocalProductID:    mapping.LocalProductID,
+		UpstreamProductID: mapping.UpstreamProductID,
+		LocalSKUID:        skuMapping.LocalSKUID,
+		UpstreamSKUID:     skuMapping.UpstreamSKUID,
+		OldPrice:          money.FromDecimal(oldPrice),
+		NewPrice:          money.FromDecimal(newRounded),
+		Direction:         direction,
+		Status:            mappingdomain.PriceChangeStatusPending,
+		DetectedAt:        now,
+	}
+	if err := s.priceChanges.Create(change); err != nil {
+		logger.Warnw("upstream_price_change_record_failed",
+			"mapping_id", mapping.ID,
+			"sku_mapping_id", skuMapping.ID,
+			"upstream_sku_id", skuMapping.UpstreamSKUID,
+			"old_price", oldPrice.String(),
+			"new_price", newRounded.String(),
+			"error", err,
+		)
+	}
+}
+
+// ListPriceChanges 返回某映射的价格变动历史（时间倒序，含已确认）。
+func (s *Service) ListPriceChanges(mappingID uint, page int, pageSize int) ([]mappingdomain.UpstreamPriceChange, int64, error) {
+	if s.priceChanges == nil {
+		return nil, 0, nil
+	}
+	return s.priceChanges.ListByMapping(mappingID, page, pageSize)
+}
+
+// GetLatestPriceChanges 返回该映射每个 SKU 最新的一条价格变动，供详情页 SKU 表展示。
+func (s *Service) GetLatestPriceChanges(mappingID uint) ([]mappingdomain.UpstreamPriceChange, error) {
+	if s.priceChanges == nil || s.skuMappings == nil {
+		return nil, nil
+	}
+	skuMappings, err := s.skuMappings.ListByProductMapping(mappingID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uint, 0, len(skuMappings))
+	for i := range skuMappings {
+		ids = append(ids, skuMappings[i].ID)
+	}
+	return s.priceChanges.ListLatestBySKUMappingIDs(ids)
+}
+
+// ConfirmPriceChanges 确认价格变动已知晓。changeID 为 0 时确认该映射下全部待确认记录。
+func (s *Service) ConfirmPriceChanges(mappingID uint, changeID uint) (int64, error) {
+	if s.mappings != nil {
+		mapping, err := s.mappings.GetByID(mappingID)
+		if err != nil {
+			return 0, err
+		}
+		if mapping == nil {
+			return 0, mappingcontract.ErrMappingNotFound
+		}
+	}
+	if s.priceChanges == nil {
+		return 0, nil
+	}
+	return s.priceChanges.Confirm(mappingID, changeID, time.Now())
 }

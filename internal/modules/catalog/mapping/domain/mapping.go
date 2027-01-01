@@ -32,6 +32,13 @@ type Mapping struct {
 
 	Connection *siteconnectiondomain.Connection `gorm:"foreignKey:ConnectionID" json:"connection,omitempty"`
 	Product    *productdomain.Product           `gorm:"foreignKey:LocalProductID" json:"product,omitempty"`
+
+	// 以下为列表汇总的瞬时字段（不落库），由应用层批量填充待确认变动计数。
+	PriceChangePendingCount     int        `gorm:"-" json:"price_change_pending_count"`
+	PriceChangePendingUpCount   int        `gorm:"-" json:"price_change_pending_up_count"`
+	PriceChangePendingDownCount int        `gorm:"-" json:"price_change_pending_down_count"`
+	LatestPriceChangeAt         *time.Time `gorm:"-" json:"latest_price_change_at,omitempty"`
+	LatestPriceChangeDirection  string     `gorm:"-" json:"latest_price_change_direction,omitempty"`
 }
 
 // TableName 指定表名
@@ -154,3 +161,39 @@ type UpstreamNewProduct struct {
 }
 
 func (UpstreamNewProduct) TableName() string { return "upstream_new_products" }
+
+// 上游价格变动方向。
+const (
+	PriceChangeDirectionUp   = "up"   // 上游涨价
+	PriceChangeDirectionDown = "down" // 上游降价
+)
+
+// 上游价格变动处理状态。
+const (
+	PriceChangeStatusPending   = "pending"   // 待管理员确认
+	PriceChangeStatusConfirmed = "confirmed" // 管理员已确认已知晓
+)
+
+// UpstreamPriceChange 记录一次同步检测到的上游 SKU 原价变化。
+// 价格为上游原始金额（未乘汇率），与 SKUMapping.UpstreamPrice 同口径；
+// 首次建映射写下的价格只是基准，不产生记录（见 application.recordUpstreamPriceChange）。
+type UpstreamPriceChange struct {
+	ID                uint         `gorm:"primaryKey" json:"id"`
+	ConnectionID      uint         `gorm:"not null;index" json:"connection_id"`
+	ProductMappingID  uint         `gorm:"not null;index" json:"product_mapping_id"`
+	SKUMappingID      uint         `gorm:"not null;default:0;index" json:"sku_mapping_id"`
+	LocalProductID    uint         `gorm:"not null;default:0;index" json:"local_product_id"`
+	UpstreamProductID uint         `gorm:"not null;default:0;index" json:"upstream_product_id"`
+	LocalSKUID        uint         `gorm:"column:local_sku_id;not null;default:0;index" json:"local_sku_id"`
+	UpstreamSKUID     uint         `gorm:"column:upstream_sku_id;not null;default:0" json:"upstream_sku_id"`
+	OldPrice          money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"old_price"`
+	NewPrice          money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"new_price"`
+	Direction         string       `gorm:"type:varchar(8);not null;index" json:"direction"`
+	Status            string       `gorm:"type:varchar(16);not null;default:'pending';index" json:"status"`
+	DetectedAt        time.Time    `gorm:"not null;index" json:"detected_at"`
+	ConfirmedAt       *time.Time   `json:"confirmed_at,omitempty"`
+	CreatedAt         time.Time    `json:"created_at"`
+	UpdatedAt         time.Time    `json:"updated_at"`
+}
+
+func (UpstreamPriceChange) TableName() string { return "upstream_price_changes" }

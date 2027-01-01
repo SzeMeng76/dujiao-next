@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/dujiao-next/internal/constants"
+	"github.com/dujiao-next/internal/logger"
 	mappingcontract "github.com/dujiao-next/internal/modules/catalog/mapping/contract"
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 )
@@ -27,6 +28,7 @@ type Options struct {
 	Transactions mappingcontract.UnitOfWork
 	Maintenance  mappingcontract.MaintenanceRepository
 	NewProducts  mappingcontract.UpstreamNewProductRepository
+	PriceChanges mappingcontract.PriceChangeRepository
 }
 
 // Service 承载本地商品与上游站点之间的映射用例。
@@ -43,6 +45,7 @@ type Service struct {
 	settings        mappingcontract.SettingsProvider
 	maintenance     mappingcontract.MaintenanceRepository
 	newProducts     mappingcontract.UpstreamNewProductRepository
+	priceChanges    mappingcontract.PriceChangeRepository
 }
 
 func NewService(options Options) (*Service, error) {
@@ -60,6 +63,7 @@ func NewService(options Options) (*Service, error) {
 		transactions: options.Transactions,
 		maintenance:  options.Maintenance,
 		newProducts:  options.NewProducts,
+		priceChanges: options.PriceChanges,
 	}, nil
 }
 
@@ -78,9 +82,33 @@ func (s *Service) GetByID(id uint) (*mappingdomain.Mapping, error) {
 	return s.mappings.GetByID(id)
 }
 
-// List 列表查询映射
+// List 列表查询映射，并批量填充待确认价格变动汇总（仓储未装配时跳过，不影响列表）。
 func (s *Service) List(filter mappingcontract.ListFilter) ([]mappingdomain.Mapping, int64, error) {
-	return s.mappings.List(filter)
+	mappings, total, err := s.mappings.List(filter)
+	if err != nil || s.priceChanges == nil || len(mappings) == 0 {
+		return mappings, total, err
+	}
+	ids := make([]uint, 0, len(mappings))
+	for i := range mappings {
+		ids = append(ids, mappings[i].ID)
+	}
+	summaries, err := s.priceChanges.SummarizeByMappingIDs(ids)
+	if err != nil {
+		logger.Warnw("upstream_price_change_summary_failed", "error", err)
+		return mappings, total, nil
+	}
+	for i := range mappings {
+		summary, ok := summaries[mappings[i].ID]
+		if !ok {
+			continue
+		}
+		mappings[i].PriceChangePendingCount = summary.PendingCount
+		mappings[i].PriceChangePendingUpCount = summary.PendingUpCount
+		mappings[i].PriceChangePendingDownCount = summary.PendingDownCount
+		mappings[i].LatestPriceChangeAt = summary.LatestPendingAt
+		mappings[i].LatestPriceChangeDirection = summary.LatestPendingDirection
+	}
+	return mappings, total, nil
 }
 
 // SetActive 启用/禁用映射

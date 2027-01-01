@@ -717,6 +717,8 @@ export const adminAPI = {
   // Product Mappings
   getProductMappings: (params?: Record<string, unknown>) => api.get('/admin/product-mappings', { params }),
   getProductMapping: (id: number) => api.get(`/admin/product-mappings/${id}`),
+  getProductMappingPriceChanges: (id: number, params?: Record<string, unknown>) => api.get(`/admin/product-mappings/${id}/price-changes`, { params }),
+  confirmProductMappingPriceChanges: (id: number, changeId?: number) => api.post(`/admin/product-mappings/${id}/price-changes/confirm`, changeId ? { change_id: changeId } : {}),
   importUpstreamProduct: (data: Record<string, unknown>) => api.post('/admin/product-mappings/import', data),
   batchImportUpstreamProducts: (data: Record<string, unknown>) => api.post('/admin/product-mappings/batch-import', data),
   syncProductMapping: (id: number) => api.post(`/admin/product-mappings/${id}/sync`),

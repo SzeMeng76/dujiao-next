@@ -667,8 +667,32 @@ export interface AdminProductMapping {
   connection_name?: string
   local_product_title?: string
   last_synced_at?: string
+  price_change_pending_count?: number
+  price_change_pending_up_count?: number
+  price_change_pending_down_count?: number
+  latest_price_change_at?: string
+  latest_price_change_direction?: string
   product?: { id: number; title?: LocalizedText; skus?: AdminProductSKU[] }
   [key: string]: unknown
+}
+
+export interface AdminUpstreamPriceChange {
+  id: number
+  connection_id: number
+  product_mapping_id: number
+  sku_mapping_id: number
+  local_product_id: number
+  upstream_product_id: number
+  local_sku_id: number
+  upstream_sku_id: number
+  old_price: string | number
+  new_price: string | number
+  direction: 'up' | 'down'
+  status: 'pending' | 'confirmed'
+  detected_at: string
+  confirmed_at?: string
+  created_at: string
+  updated_at: string
 }
 
 // --- ProcurementOrder ---

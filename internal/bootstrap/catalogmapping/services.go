@@ -41,15 +41,16 @@ type SKUMappingStore interface {
 
 // Dependencies 集中声明 Catalog Mapping 模块的启动装配依赖。
 type Dependencies struct {
-	Mappings    MappingStore
-	SKUMappings SKUMappingStore
-	Products    ProductStore
-	SKUs        SKUStore
-	Categories  categorycontract.Repository
-	Connections *siteconnectionapp.Service
-	Media       mappingcontract.MediaRecorder
-	Maintenance mappingcontract.MaintenanceRepository
-	NewProducts mappingcontract.UpstreamNewProductRepository
+	Mappings     MappingStore
+	SKUMappings  SKUMappingStore
+	Products     ProductStore
+	SKUs         SKUStore
+	Categories   categorycontract.Repository
+	Connections  *siteconnectionapp.Service
+	Media        mappingcontract.MediaRecorder
+	Maintenance  mappingcontract.MaintenanceRepository
+	NewProducts  mappingcontract.UpstreamNewProductRepository
+	PriceChanges mappingcontract.PriceChangeRepository
 }
 
 // New 创建可直接注入调用方的 Catalog Mapping 应用服务。
@@ -65,6 +66,7 @@ func New(dependencies Dependencies) (*mappingapp.Service, error) {
 		Transactions: newUnitOfWork(dependencies.Products, dependencies.SKUs, dependencies.Mappings, dependencies.SKUMappings),
 		Maintenance:  dependencies.Maintenance,
 		NewProducts:  dependencies.NewProducts,
+		PriceChanges: dependencies.PriceChanges,
 	})
 	if err != nil {
 		return nil, err
