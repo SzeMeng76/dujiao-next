@@ -3,6 +3,7 @@ package settingsmessaging
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	settingsvalue "github.com/dujiao-next/internal/modules/settings/schema/value"
@@ -110,5 +111,58 @@ func TestValidateNotificationCenterFeishuConfiguration(t *testing.T) {
 				t.Fatalf("expected invalid notification config, got %v", err)
 			}
 		})
+	}
+}
+
+func TestNotificationCenterUpstreamPriceIncreaseScene(t *testing.T) {
+	const eventType = "upstream_price_increase_alert"
+
+	setting := NotificationCenterDefaultSetting()
+	if !setting.Scenes.IsSceneEnabled(eventType) {
+		t.Fatal("upstream price increase scene must be enabled by default")
+	}
+	tmpl := setting.Templates.TemplateByEvent(eventType)
+	if !strings.Contains(tmpl.ZHCN.Title, "{{change_count}}") || !strings.Contains(tmpl.ZHCN.Body, "{{items_summary}}") || !strings.Contains(tmpl.ZHCN.Body, "{{connection_id}}") {
+		t.Fatalf("default template = %+v, want connection_id/change_count/items_summary variables", tmpl.ZHCN)
+	}
+	for name, localized := range map[string]NotificationLocalizedTemplate{"zh-TW": tmpl.ZHTW, "en-US": tmpl.ENUS} {
+		if strings.TrimSpace(localized.Title) == "" || strings.TrimSpace(localized.Body) == "" {
+			t.Fatalf("%s template must have title and body, got %+v", name, localized)
+		}
+	}
+
+	// 存量配置没有新键时解码应回退到默认开启，其它已存开关不被影响。
+	decoded := DecodeNotificationCenterSetting(jsonmap.JSON{
+		"scenes": map[string]interface{}{"exception_alert": false},
+	}, setting)
+	if !decoded.Scenes.UpstreamPriceIncrease {
+		t.Fatal("missing scene in stored config must fall back to enabled")
+	}
+	if decoded.Scenes.ExceptionAlert {
+		t.Fatal("stored exception_alert=false must be decoded")
+	}
+
+	// 关闭开关并改标题后，ToMap→Decode 往返必须保留。
+	custom := NotificationCenterDefaultSetting()
+	custom.Scenes.UpstreamPriceIncrease = false
+	custom.Templates.UpstreamPriceIncrease.ZHCN.Title = "自定义涨价标题"
+	roundTripped := DecodeNotificationCenterSetting(jsonmap.JSON(NotificationCenterSettingToMap(custom)), NotificationCenterDefaultSetting())
+	if roundTripped.Scenes.UpstreamPriceIncrease {
+		t.Fatal("disabled scene must survive round trip")
+	}
+	if got := roundTripped.Templates.UpstreamPriceIncrease.ZHCN.Title; got != "自定义涨价标题" {
+		t.Fatalf("round trip title = %q, want custom title", got)
+	}
+
+	// 补丁可单独关闭该场景。
+	disabled := false
+	patched, err := ApplyNotificationCenterSettingPatch(custom, NotificationCenterSettingPatch{
+		Scenes: &NotificationScenePatch{UpstreamPriceIncrease: &disabled},
+	})
+	if err != nil {
+		t.Fatalf("apply patch failed: %v", err)
+	}
+	if patched.Scenes.UpstreamPriceIncrease {
+		t.Fatal("patch must disable upstream price increase scene")
 	}
 }

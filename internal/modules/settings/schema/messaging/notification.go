@@ -88,6 +88,7 @@ type NotificationSceneSetting struct {
 	ExceptionAlert           bool `json:"exception_alert"`
 	TicketMessage            bool `json:"ticket_message"`
 	WithdrawRequestSubmitted bool `json:"withdraw_request_submitted"`
+	UpstreamPriceIncrease    bool `json:"upstream_price_increase_alert"`
 }
 
 // NotificationLocalizedTemplate 通知多语言模板
@@ -112,6 +113,7 @@ type NotificationTemplatesSetting struct {
 	ExceptionAlert           NotificationSceneTemplate `json:"exception_alert"`
 	TicketMessage            NotificationSceneTemplate `json:"ticket_message"`
 	WithdrawRequestSubmitted NotificationSceneTemplate `json:"withdraw_request_submitted"`
+	UpstreamPriceIncrease    NotificationSceneTemplate `json:"upstream_price_increase_alert"`
 }
 
 // NotificationCenterSetting 通知中心配置
@@ -178,6 +180,7 @@ type NotificationScenePatch struct {
 	ExceptionAlert           *bool `json:"exception_alert"`
 	TicketMessage            *bool `json:"ticket_message"`
 	WithdrawRequestSubmitted *bool `json:"withdraw_request_submitted"`
+	UpstreamPriceIncrease    *bool `json:"upstream_price_increase_alert"`
 }
 
 // NotificationTemplatesPatch 通知模板补丁
@@ -189,6 +192,7 @@ type NotificationTemplatesPatch struct {
 	ExceptionAlert           *NotificationSceneTemplatePatch `json:"exception_alert"`
 	TicketMessage            *NotificationSceneTemplatePatch `json:"ticket_message"`
 	WithdrawRequestSubmitted *NotificationSceneTemplatePatch `json:"withdraw_request_submitted"`
+	UpstreamPriceIncrease    *NotificationSceneTemplatePatch `json:"upstream_price_increase_alert"`
 }
 
 // NotificationSceneTemplatePatch 单场景模板补丁
@@ -231,6 +235,7 @@ func NotificationCenterDefaultSetting() NotificationCenterSetting {
 			ExceptionAlert:           true,
 			TicketMessage:            true,
 			WithdrawRequestSubmitted: true,
+			UpstreamPriceIncrease:    true,
 		},
 		Templates: NotificationTemplatesSetting{
 			WalletRechargeSuccess: NotificationSceneTemplate{
@@ -329,6 +334,20 @@ func NotificationCenterDefaultSetting() NotificationCenterSetting {
 				ENUS: NotificationLocalizedTemplate{
 					Title: "💰 {{withdraw_scope}} withdrawal awaiting review",
 					Body:  "Type: {{withdraw_scope}}\nRequest: #{{withdraw_id}}\nApplicant: {{applicant_label}}\nAmount: {{amount}} {{currency}}\nChannel: {{channel}}\nAccount: {{account}}",
+				},
+			},
+			UpstreamPriceIncrease: NotificationSceneTemplate{
+				ZHCN: NotificationLocalizedTemplate{
+					Title: "上游价格上涨提醒（{{change_count}} 个 SKU）",
+					Body:  "连接 ID：{{connection_id}}\n本次同步检测到 {{change_count}} 个 SKU 上游涨价：\n{{items_summary}}",
+				},
+				ZHTW: NotificationLocalizedTemplate{
+					Title: "上游價格上漲提醒（{{change_count}} 個 SKU）",
+					Body:  "連接 ID：{{connection_id}}\n本次同步檢測到 {{change_count}} 個 SKU 上漲：\n{{items_summary}}",
+				},
+				ENUS: NotificationLocalizedTemplate{
+					Title: "Upstream price increase alert ({{change_count}} SKUs)",
+					Body:  "Connection ID: {{connection_id}}\nDetected {{change_count}} SKU price increase(s) in this sync:\n{{items_summary}}",
 				},
 			},
 		},
@@ -450,22 +469,24 @@ func NotificationCenterSettingToMap(setting NotificationCenterSetting) map[strin
 			},
 		},
 		"scenes": map[string]interface{}{
-			"wallet_recharge_success":    normalized.Scenes.WalletRechargeSuccess,
-			"order_paid_success":         normalized.Scenes.OrderPaidSuccess,
-			"manual_fulfillment_pending": normalized.Scenes.ManualFulfillmentPending,
-			"restock_success":            normalized.Scenes.RestockSuccess,
-			"exception_alert":            normalized.Scenes.ExceptionAlert,
-			"ticket_message":             normalized.Scenes.TicketMessage,
-			"withdraw_request_submitted": normalized.Scenes.WithdrawRequestSubmitted,
+			"wallet_recharge_success":       normalized.Scenes.WalletRechargeSuccess,
+			"order_paid_success":            normalized.Scenes.OrderPaidSuccess,
+			"manual_fulfillment_pending":    normalized.Scenes.ManualFulfillmentPending,
+			"restock_success":               normalized.Scenes.RestockSuccess,
+			"exception_alert":               normalized.Scenes.ExceptionAlert,
+			"ticket_message":                normalized.Scenes.TicketMessage,
+			"withdraw_request_submitted":    normalized.Scenes.WithdrawRequestSubmitted,
+			"upstream_price_increase_alert": normalized.Scenes.UpstreamPriceIncrease,
 		},
 		"templates": map[string]interface{}{
-			"wallet_recharge_success":    notificationSceneTemplateToMap(normalized.Templates.WalletRechargeSuccess),
-			"order_paid_success":         notificationSceneTemplateToMap(normalized.Templates.OrderPaidSuccess),
-			"manual_fulfillment_pending": notificationSceneTemplateToMap(normalized.Templates.ManualFulfillmentPending),
-			"restock_success":            notificationSceneTemplateToMap(normalized.Templates.RestockSuccess),
-			"exception_alert":            notificationSceneTemplateToMap(normalized.Templates.ExceptionAlert),
-			"ticket_message":             notificationSceneTemplateToMap(normalized.Templates.TicketMessage),
-			"withdraw_request_submitted": notificationSceneTemplateToMap(normalized.Templates.WithdrawRequestSubmitted),
+			"wallet_recharge_success":       notificationSceneTemplateToMap(normalized.Templates.WalletRechargeSuccess),
+			"order_paid_success":            notificationSceneTemplateToMap(normalized.Templates.OrderPaidSuccess),
+			"manual_fulfillment_pending":    notificationSceneTemplateToMap(normalized.Templates.ManualFulfillmentPending),
+			"restock_success":               notificationSceneTemplateToMap(normalized.Templates.RestockSuccess),
+			"exception_alert":               notificationSceneTemplateToMap(normalized.Templates.ExceptionAlert),
+			"ticket_message":                notificationSceneTemplateToMap(normalized.Templates.TicketMessage),
+			"withdraw_request_submitted":    notificationSceneTemplateToMap(normalized.Templates.WithdrawRequestSubmitted),
+			"upstream_price_increase_alert": notificationSceneTemplateToMap(normalized.Templates.UpstreamPriceIncrease),
 		},
 		"dedupe_ttl_seconds":                         normalized.DedupeTTLSeconds,
 		"inventory_alert_interval_seconds":           normalized.InventoryAlertIntervalSeconds,
@@ -580,6 +601,9 @@ func ApplyNotificationCenterSettingPatch(current NotificationCenterSetting, patc
 		if patch.Scenes.WithdrawRequestSubmitted != nil {
 			next.Scenes.WithdrawRequestSubmitted = *patch.Scenes.WithdrawRequestSubmitted
 		}
+		if patch.Scenes.UpstreamPriceIncrease != nil {
+			next.Scenes.UpstreamPriceIncrease = *patch.Scenes.UpstreamPriceIncrease
+		}
 	}
 	if patch.Templates != nil {
 		if patch.Templates.WalletRechargeSuccess != nil {
@@ -602,6 +626,9 @@ func ApplyNotificationCenterSettingPatch(current NotificationCenterSetting, patc
 		}
 		if patch.Templates.WithdrawRequestSubmitted != nil {
 			applyNotificationSceneTemplatePatch(&next.Templates.WithdrawRequestSubmitted, patch.Templates.WithdrawRequestSubmitted)
+		}
+		if patch.Templates.UpstreamPriceIncrease != nil {
+			applyNotificationSceneTemplatePatch(&next.Templates.UpstreamPriceIncrease, patch.Templates.UpstreamPriceIncrease)
 		}
 	}
 
@@ -629,6 +656,8 @@ func (s NotificationSceneSetting) IsSceneEnabled(eventType string) bool {
 		return s.TicketMessage
 	case constants.NotificationEventWithdrawRequestSubmitted:
 		return s.WithdrawRequestSubmitted
+	case constants.NotificationEventUpstreamPriceIncrease:
+		return s.UpstreamPriceIncrease
 	default:
 		return false
 	}
@@ -651,6 +680,8 @@ func (s NotificationTemplatesSetting) TemplateByEvent(eventType string) Notifica
 		return s.TicketMessage
 	case constants.NotificationEventWithdrawRequestSubmitted:
 		return s.WithdrawRequestSubmitted
+	case constants.NotificationEventUpstreamPriceIncrease:
+		return s.UpstreamPriceIncrease
 	default:
 		return s.ExceptionAlert
 	}
@@ -712,6 +743,7 @@ func DecodeNotificationCenterSetting(raw jsonmap.JSON, fallback NotificationCent
 		next.Scenes.ExceptionAlert = settingsvalue.ReadBool(scenesMap, "exception_alert", next.Scenes.ExceptionAlert)
 		next.Scenes.TicketMessage = settingsvalue.ReadBool(scenesMap, "ticket_message", next.Scenes.TicketMessage)
 		next.Scenes.WithdrawRequestSubmitted = settingsvalue.ReadBool(scenesMap, "withdraw_request_submitted", next.Scenes.WithdrawRequestSubmitted)
+		next.Scenes.UpstreamPriceIncrease = settingsvalue.ReadBool(scenesMap, "upstream_price_increase_alert", next.Scenes.UpstreamPriceIncrease)
 	}
 
 	if templatesMap := settingsvalue.ToStringAnyMap(raw["templates"]); templatesMap != nil {
@@ -735,6 +767,9 @@ func DecodeNotificationCenterSetting(raw jsonmap.JSON, fallback NotificationCent
 		}
 		if sceneMap := settingsvalue.ToStringAnyMap(templatesMap["withdraw_request_submitted"]); sceneMap != nil {
 			next.Templates.WithdrawRequestSubmitted = notificationSceneTemplateFromMap(sceneMap, next.Templates.WithdrawRequestSubmitted)
+		}
+		if sceneMap := settingsvalue.ToStringAnyMap(templatesMap["upstream_price_increase_alert"]); sceneMap != nil {
+			next.Templates.UpstreamPriceIncrease = notificationSceneTemplateFromMap(sceneMap, next.Templates.UpstreamPriceIncrease)
 		}
 	}
 	if !legacyEnabled {
@@ -792,6 +827,7 @@ func normalizeNotificationTemplates(templates NotificationTemplatesSetting) Noti
 	templates.ExceptionAlert = normalizeNotificationSceneTemplate(templates.ExceptionAlert)
 	templates.TicketMessage = normalizeNotificationSceneTemplate(templates.TicketMessage)
 	templates.WithdrawRequestSubmitted = normalizeNotificationSceneTemplate(templates.WithdrawRequestSubmitted)
+	templates.UpstreamPriceIncrease = normalizeNotificationSceneTemplate(templates.UpstreamPriceIncrease)
 	return templates
 }
 

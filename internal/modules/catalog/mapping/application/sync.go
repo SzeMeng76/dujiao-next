@@ -149,6 +149,8 @@ func (s *Service) SyncProduct(mappingID uint) error {
 		existingByUpstreamID[skuMappings[i].UpstreamSKUID] = &skuMappings[i]
 	}
 
+	collector := newPriceChangeCollector()
+
 	// 2a. 更新已有映射 + 同步本地 SKU
 	for i := range skuMappings {
 		upSKU, ok := upstreamSKUMap[skuMappings[i].UpstreamSKUID]
@@ -179,7 +181,7 @@ func (s *Service) SyncProduct(mappingID uint) error {
 
 		// 更新 SKU 映射记录；价格解析失败时保留原上游价格，避免把 0 写进去。
 		if priceErr == nil {
-			s.recordUpstreamPriceChange(mapping, skuMappings[i], upPrice, now)
+			collector.add(s.recordUpstreamPriceChange(mapping, skuMappings[i], upPrice, now))
 			skuMappings[i].UpstreamPrice = money.FromDecimal(upPrice.Round(2))
 		}
 		skuMappings[i].UpstreamIsActive = upSKU.IsActive
@@ -282,7 +284,11 @@ func (s *Service) SyncProduct(mappingID uint) error {
 	mapping.UpstreamFulfillmentType = upFulfillment
 	mapping.UpstreamStatus = mappingdomain.UpstreamStatusActive
 	mapping.LastSyncedAt = &now
-	return s.mappings.Update(mapping)
+	if err := s.mappings.Update(mapping); err != nil {
+		return err
+	}
+	s.notifyPriceIncreases(collector.increases())
+	return nil
 }
 
 func (s *Service) syncUpstreamWholesalePrices(mapping *mappingdomain.Mapping, localProductID uint, conn *siteconnectiondomain.Connection, upProduct *upstream.UpstreamProduct, markupPercent decimal.Decimal) error {
@@ -681,6 +687,7 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 	if !parentsOK {
 		logger.Warnw("sync_skip_price_recalc_category_tree_unavailable", "connection_id", connectionID)
 	}
+	collector := newPriceChangeCollector()
 	for i := range connMappings {
 		mapping := &connMappings[i]
 		upProduct, ok := upstreamProducts[mapping.UpstreamProductID]
@@ -711,8 +718,10 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 			_ = s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now, rec)
 			continue
 		}
-		s.syncProductFromData(mapping, conn, &upProduct, &now, categoryParents, parentsOK, rec)
+		s.syncProductFromData(mapping, conn, &upProduct, &now, categoryParents, parentsOK, rec, collector)
 	}
+
+	s.notifyPriceIncreases(collector.increases())
 
 	// 记录本次同步时间
 	_ = cache.SetString(syncCtx, lastSyncKey, syncStartTime.Format(time.RFC3339), 48*time.Hour)
@@ -735,7 +744,7 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 // 调用方应保证 upProduct.IsActive == true（下架/删除分支由 caller 处理）
 // applyPrice=false 表示这一轮不能安全改价（例如配置了分类加价但分类树拉取失败）：
 // SKU 的库存、上下架、规格照常同步，只有价格保持原样。
-func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *siteconnectiondomain.Connection, upProduct *upstream.UpstreamProduct, now *time.Time, categoryParents map[uint]uint, applyPrice bool, rec *maintenanceRecorder) {
+func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *siteconnectiondomain.Connection, upProduct *upstream.UpstreamProduct, now *time.Time, categoryParents map[uint]uint, applyPrice bool, rec *maintenanceRecorder, collector *priceChangeCollector) {
 	rec.check()
 	changesBefore := rec.changeCount()
 
@@ -828,7 +837,7 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 		if now != nil {
 			detectedAt = *now
 		}
-		s.recordUpstreamPriceChange(mapping, skuMappings[i], upPrice, detectedAt)
+		collector.add(s.recordUpstreamPriceChange(mapping, skuMappings[i], upPrice, detectedAt))
 		skuMappings[i].UpstreamPrice = money.FromDecimal(upPrice.Round(2))
 		skuMappings[i].UpstreamIsActive = upSKU.IsActive
 		skuMappings[i].StockSyncedAt = now
@@ -1237,22 +1246,62 @@ func (s *Service) ListMaintenanceChangesByFilter(filter mappingcontract.Maintena
 	return s.maintenance.ListChangesByFilter(filter)
 }
 
+// priceChangeCollector 收集一轮同步内新产生的涨价记录，轮次结束统一通知（只报涨价）。
+type priceChangeCollector struct {
+	mu    sync.Mutex
+	items []*mappingdomain.UpstreamPriceChange
+}
+
+func newPriceChangeCollector() *priceChangeCollector {
+	return &priceChangeCollector{}
+}
+
+func (c *priceChangeCollector) add(change *mappingdomain.UpstreamPriceChange) {
+	if c == nil || change == nil || change.Direction != mappingdomain.PriceChangeDirectionUp {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.items = append(c.items, change)
+}
+
+func (c *priceChangeCollector) increases() []*mappingdomain.UpstreamPriceChange {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]*mappingdomain.UpstreamPriceChange, len(c.items))
+	copy(out, c.items)
+	return out
+}
+
+// notifyPriceIncreases 同步轮次结束后聚合发送涨价提醒；未装配通知器或无涨价时为空操作，失败只告警不阻断同步。
+func (s *Service) notifyPriceIncreases(changes []*mappingdomain.UpstreamPriceChange) {
+	if s == nil || s.priceChangeNotifier == nil || len(changes) == 0 {
+		return
+	}
+	if err := s.priceChangeNotifier.NotifyPriceIncreases(changes); err != nil {
+		logger.Warnw("upstream_price_increase_notify_failed", "count", len(changes), "error", err)
+	}
+}
+
 // recordUpstreamPriceChange 在覆盖 SKUMapping.UpstreamPrice 之前调用：
 // 上游价与已存价不一致时留一条待确认记录。检测只依赖上游原始价格，
 // 与「同步时自动更新售价」开关、分类加价是否可算都无关。
 // 旧价为 0 表示还没有基准（存量脏数据），不产生记录；新价由调用方保证已解析成功。
 // 记录失败只告警，不中断同步（与同步内其它写回的容错策略一致）。
-func (s *Service) recordUpstreamPriceChange(mapping *mappingdomain.Mapping, skuMapping mappingdomain.SKUMapping, newPrice decimal.Decimal, now time.Time) {
+func (s *Service) recordUpstreamPriceChange(mapping *mappingdomain.Mapping, skuMapping mappingdomain.SKUMapping, newPrice decimal.Decimal, now time.Time) *mappingdomain.UpstreamPriceChange {
 	if s == nil || s.priceChanges == nil || mapping == nil || skuMapping.ID == 0 {
-		return
+		return nil
 	}
 	oldPrice := skuMapping.UpstreamPrice.Decimal
 	if oldPrice.LessThanOrEqual(decimal.Zero) {
-		return
+		return nil
 	}
 	newRounded := newPrice.Round(2)
 	if newRounded.Equal(oldPrice.Round(2)) {
-		return
+		return nil
 	}
 	direction := mappingdomain.PriceChangeDirectionDown
 	if newRounded.GreaterThan(oldPrice) {
@@ -1281,7 +1330,9 @@ func (s *Service) recordUpstreamPriceChange(mapping *mappingdomain.Mapping, skuM
 			"new_price", newRounded.String(),
 			"error", err,
 		)
+		return nil
 	}
+	return change
 }
 
 // ListPriceChanges 返回某映射的价格变动历史（时间倒序，含已确认）。

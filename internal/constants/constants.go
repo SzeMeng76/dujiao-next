@@ -391,6 +391,7 @@ const (
 	NotificationEventExceptionAlertCheck      = "exception_alert_check"
 	NotificationEventTicketMessage            = "ticket_message"
 	NotificationEventWithdrawRequestSubmitted = "withdraw_request_submitted"
+	NotificationEventUpstreamPriceIncrease    = "upstream_price_increase_alert"
 )
 
 // 通知中心渠道常量
@@ -623,6 +624,7 @@ const (
 	NotificationBizTypeReconciliation  = "reconciliation"
 	NotificationBizTypeRestock         = "restock"
 	NotificationBizTypeWithdraw        = "withdraw"
+	NotificationBizTypeUpstreamPrice   = "upstream_price_change"
 )
 
 // 对账差异类型常量

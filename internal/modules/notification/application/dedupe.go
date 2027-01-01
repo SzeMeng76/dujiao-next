@@ -25,7 +25,8 @@ func isNotificationEventSupported(eventType string) bool {
 		constants.NotificationEventExceptionAlert,
 		constants.NotificationEventExceptionAlertCheck,
 		constants.NotificationEventTicketMessage,
-		constants.NotificationEventWithdrawRequestSubmitted:
+		constants.NotificationEventWithdrawRequestSubmitted,
+		constants.NotificationEventUpstreamPriceIncrease:
 		return true
 	default:
 		return false

@@ -250,7 +250,7 @@ func TestSyncWholesalePricesFollowsAutoSyncPrice(t *testing.T) {
 		},
 		"batch": func(s *Service, mapping *mappingdomain.Mapping, conn *siteconnectiondomain.Connection) error {
 			now := time.Now()
-			s.syncProductFromData(mapping, conn, upProduct, &now, nil, true, nil)
+			s.syncProductFromData(mapping, conn, upProduct, &now, nil, true, nil, nil)
 			return nil
 		},
 	}
@@ -577,7 +577,7 @@ func TestSyncProductFromDataUpdatesCostPriceWhenAutoSyncDisabled(t *testing.T) {
 	}
 
 	now := time.Now()
-	svc.syncProductFromData(mapping, conn, upProduct, &now, nil, true, nil)
+	svc.syncProductFromData(mapping, conn, upProduct, &now, nil, true, nil, nil)
 
 	if len(skus.updates) != 1 {
 		t.Fatalf("expected 1 sku update, got %d", len(skus.updates))
@@ -697,7 +697,7 @@ func TestSyncProductFromDataUpdatesCostPriceWhenPriceApplyDisabled(t *testing.T)
 	}
 
 	now := time.Now()
-	svc.syncProductFromData(mapping, conn, upProduct, &now, nil, false, nil)
+	svc.syncProductFromData(mapping, conn, upProduct, &now, nil, false, nil, nil)
 
 	if len(skus.updates) != 1 {
 		t.Fatalf("expected 1 sku update, got %d", len(skus.updates))
@@ -955,7 +955,7 @@ func TestSyncProductFromDataRecordsPriceChangeWhenApplyPriceDisabled(t *testing.
 	}
 
 	now := time.Now()
-	svc.syncProductFromData(mapping, conn, upProduct, &now, nil, false, nil)
+	svc.syncProductFromData(mapping, conn, upProduct, &now, nil, false, nil, nil)
 
 	if len(priceChanges.created) != 1 {
 		t.Fatalf("created %d price changes, want 1", len(priceChanges.created))
@@ -966,5 +966,137 @@ func TestSyncProductFromDataRecordsPriceChangeWhenApplyPriceDisabled(t *testing.
 	}
 	if len(skus.updates) != 1 || skus.updates[0].PriceAmount.String() != "100.00" {
 		t.Fatalf("sale price must stay 100.00 when applyPrice is disabled, got %+v", skus.updates)
+	}
+}
+
+// recordingPriceChangeNotifier 记录涨价通知调用，供测试断言聚合与守卫。
+type recordingPriceChangeNotifier struct {
+	calls   int
+	changes []*mappingdomain.UpstreamPriceChange
+	err     error
+}
+
+func (r *recordingPriceChangeNotifier) NotifyPriceIncreases(changes []*mappingdomain.UpstreamPriceChange) error {
+	r.calls++
+	r.changes = append(r.changes, changes...)
+	return r.err
+}
+
+func TestPriceChangeCollectorOnlyCollectsIncreases(t *testing.T) {
+	collector := newPriceChangeCollector()
+	up := &mappingdomain.UpstreamPriceChange{Direction: mappingdomain.PriceChangeDirectionUp}
+	down := &mappingdomain.UpstreamPriceChange{Direction: mappingdomain.PriceChangeDirectionDown}
+	collector.add(up)
+	collector.add(down)
+	collector.add(nil)
+	got := collector.increases()
+	if len(got) != 1 || got[0] != up {
+		t.Fatalf("increases = %+v, want only the up change", got)
+	}
+
+	var nilCollector *priceChangeCollector
+	nilCollector.add(up)
+	if nilCollector.increases() != nil {
+		t.Fatal("nil collector increases must be nil")
+	}
+}
+
+func TestNotifyPriceIncreasesGuards(t *testing.T) {
+	up := &mappingdomain.UpstreamPriceChange{Direction: mappingdomain.PriceChangeDirectionUp}
+
+	// 未装配通知器时为空操作，不能 panic。
+	(&Service{}).notifyPriceIncreases([]*mappingdomain.UpstreamPriceChange{up})
+
+	// 通知失败只告警，不影响同步：直接调用也不得 panic。
+	failing := &recordingPriceChangeNotifier{err: errors.New("queue down")}
+	svc := &Service{priceChangeNotifier: failing}
+	svc.notifyPriceIncreases([]*mappingdomain.UpstreamPriceChange{up})
+	if failing.calls != 1 {
+		t.Fatalf("notifier calls = %d, want 1", failing.calls)
+	}
+
+	// 无变更时不通知。
+	ok := &recordingPriceChangeNotifier{}
+	svc = &Service{priceChangeNotifier: ok}
+	svc.notifyPriceIncreases(nil)
+	if ok.calls != 0 {
+		t.Fatalf("notifier calls = %d, want 0 for empty changes", ok.calls)
+	}
+}
+
+// 单品同步检测到涨价时轮次结束后通知一次；降价只记录不通知。
+func TestSyncProductNotifiesOnlyPriceIncreases(t *testing.T) {
+	cases := []struct {
+		name          string
+		upstreamPrice string
+		wantCalls     int
+		wantDirection string
+	}{
+		{"up", "12", 1, mappingdomain.PriceChangeDirectionUp},
+		{"down", "8", 0, mappingdomain.PriceChangeDirectionDown},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			conn := &siteconnectiondomain.Connection{
+				ID:                 1,
+				ExchangeRate:       decimal.NewFromInt(1),
+				PriceMarkupPercent: decimal.NewFromInt(20),
+				AutoSyncPrice:      false,
+				PriceRoundingMode:  "none",
+			}
+			mapping := &mappingdomain.Mapping{ID: 1, ConnectionID: 1, LocalProductID: 10, UpstreamProductID: 20}
+			adapter := &parentCategoryAdapter{product: &upstream.UpstreamProduct{
+				ID:          20,
+				CategoryID:  1,
+				IsActive:    true,
+				PriceAmount: tc.upstreamPrice,
+				SKUs:        []upstream.UpstreamSKU{{ID: 99, SKUCode: "A", PriceAmount: tc.upstreamPrice, IsActive: true}},
+			}}
+			skus := &costSyncSKURepo{sku: &productdomain.ProductSKU{
+				ID:              1,
+				ProductID:       10,
+				SKUCode:         "A",
+				PriceAmount:     money.FromDecimal(decimal.NewFromInt(100)),
+				CostPriceAmount: money.FromDecimal(decimal.NewFromInt(50)),
+				IsActive:        true,
+			}}
+			products := &recordingProductRepo{product: &productdomain.Product{
+				ID:              10,
+				PriceAmount:     money.FromDecimal(decimal.NewFromInt(100)),
+				CostPriceAmount: money.FromDecimal(decimal.NewFromInt(50)),
+			}}
+			priceChanges := &recordingPriceChangeRepo{}
+			notifier := &recordingPriceChangeNotifier{}
+			svc := &Service{
+				mappings:    staticMappingRepo{mapping: mapping},
+				connections: staticConnectionProvider{conn: conn, adapter: adapter},
+				products:    products,
+				skus:        skus,
+				skuMappings: &staticSKUMappingRepo{mappings: []mappingdomain.SKUMapping{
+					{ID: 5, ProductMappingID: 1, LocalSKUID: 1, UpstreamSKUID: 99,
+						UpstreamPrice: money.FromDecimal(decimal.NewFromInt(10))},
+				}},
+				priceChanges:        priceChanges,
+				priceChangeNotifier: notifier,
+			}
+
+			if err := svc.SyncProduct(1); err != nil {
+				t.Fatalf("sync failed: %v", err)
+			}
+			if len(priceChanges.created) != 1 {
+				t.Fatalf("created %d price changes, want 1", len(priceChanges.created))
+			}
+			if got := priceChanges.created[0].Direction; got != tc.wantDirection {
+				t.Fatalf("direction = %q, want %q", got, tc.wantDirection)
+			}
+			if notifier.calls != tc.wantCalls {
+				t.Fatalf("notifier calls = %d, want %d", notifier.calls, tc.wantCalls)
+			}
+			if tc.wantCalls == 1 {
+				if len(notifier.changes) != 1 || notifier.changes[0].Direction != mappingdomain.PriceChangeDirectionUp {
+					t.Fatalf("notified changes = %+v, want one up change", notifier.changes)
+				}
+			}
+		})
 	}
 }

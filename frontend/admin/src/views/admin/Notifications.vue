@@ -76,6 +76,7 @@ const notificationData = reactive({
     exception_alert: true,
     ticket_message: true,
     withdraw_request_submitted: true,
+    upstream_price_increase_alert: true,
   },
   templates: {
     wallet_recharge_success: createNotificationSceneTemplate(),
@@ -85,6 +86,7 @@ const notificationData = reactive({
     exception_alert: createNotificationSceneTemplate(),
     ticket_message: createNotificationSceneTemplate(),
     withdraw_request_submitted: createNotificationSceneTemplate(),
+    upstream_price_increase_alert: createNotificationSceneTemplate(),
   },
   restock_broadcast: {
     chat_id: '',
@@ -169,6 +171,7 @@ const testScenes = computed(() => [
   { value: 'exception_alert', label: t('admin.settings.notification.scenes.exceptionAlert') },
   { value: 'ticket_message', label: t('admin.settings.notification.scenes.ticketMessage') },
   { value: 'withdraw_request_submitted', label: t('admin.settings.notification.scenes.withdrawRequestSubmitted') },
+  { value: 'upstream_price_increase_alert', label: t('admin.settings.notification.scenes.upstreamPriceIncrease') },
 ])
 
 const syncTestTarget = (force = false) => {
@@ -217,6 +220,7 @@ const fetchSettings = async () => {
     notificationData.scenes.exception_alert = !!notifScenes?.exception_alert
     notificationData.scenes.ticket_message = !!notifScenes?.ticket_message
     notificationData.scenes.withdraw_request_submitted = !!notifScenes?.withdraw_request_submitted
+    notificationData.scenes.upstream_price_increase_alert = !!notifScenes?.upstream_price_increase_alert
 
     const notifTemplates = notification.templates as Record<string, unknown> | undefined
     notificationData.templates.wallet_recharge_success = normalizeNotificationSceneTemplate(notifTemplates?.wallet_recharge_success)
@@ -226,6 +230,7 @@ const fetchSettings = async () => {
     notificationData.templates.exception_alert = normalizeNotificationSceneTemplate(notifTemplates?.exception_alert)
     notificationData.templates.ticket_message = normalizeNotificationSceneTemplate(notifTemplates?.ticket_message)
     notificationData.templates.withdraw_request_submitted = normalizeNotificationSceneTemplate(notifTemplates?.withdraw_request_submitted)
+    notificationData.templates.upstream_price_increase_alert = normalizeNotificationSceneTemplate(notifTemplates?.upstream_price_increase_alert)
 
     const notifRestockBroadcast = notification.restock_broadcast as Record<string, unknown> | undefined
     notificationData.restock_broadcast.chat_id = String(notifRestockBroadcast?.chat_id || '')
@@ -301,6 +306,7 @@ const notificationSceneLabel = (value: string) => {
     exception_alert: 'admin.settings.notification.scenes.exceptionAlert',
     ticket_message: 'admin.settings.notification.scenes.ticketMessage',
     withdraw_request_submitted: 'admin.settings.notification.scenes.withdrawRequestSubmitted',
+    upstream_price_increase_alert: 'admin.settings.notification.scenes.upstreamPriceIncrease',
   }
   const key = keyMap[value]
   if (!key) return value || '-'

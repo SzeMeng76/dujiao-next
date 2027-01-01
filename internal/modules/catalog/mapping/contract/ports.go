@@ -6,6 +6,7 @@ import (
 
 	categoryapp "github.com/dujiao-next/internal/modules/catalog/category/application"
 	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
+	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 	settingsintegration "github.com/dujiao-next/internal/modules/settings/schema/integration"
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 	"github.com/dujiao-next/internal/upstream"
@@ -31,4 +32,10 @@ type CategoryCreator interface {
 type SettingsProvider interface {
 	GetUpstreamSyncConfig(fallbackInterval string) (settingsintegration.UpstreamSyncConfig, error)
 	GetUpstreamSyncInterval(fallbackInterval string) (time.Duration, error)
+}
+
+// PriceChangeNotifier 在一轮同步结束后聚合通知上游涨价。
+// 可选端口：未装配时应用层跳过通知，不影响同步本身。
+type PriceChangeNotifier interface {
+	NotifyPriceIncreases(changes []*mappingdomain.UpstreamPriceChange) error
 }

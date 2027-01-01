@@ -10,6 +10,7 @@ import (
 	"github.com/dujiao-next/internal/logger"
 	apicredentialapp "github.com/dujiao-next/internal/modules/apicredential/application"
 	auditlogapp "github.com/dujiao-next/internal/modules/auditlog/application"
+	mappingnotification "github.com/dujiao-next/internal/modules/catalog/mapping/infrastructure/notificationadapter"
 	channelclientapp "github.com/dujiao-next/internal/modules/channelclient/application"
 	contentapp "github.com/dujiao-next/internal/modules/content/application"
 	localfilestore "github.com/dujiao-next/internal/modules/content/infrastructure/filestore/local"
@@ -109,16 +110,17 @@ func (c *Container) initIntegrationServices() {
 	)
 	c.ContentMediaService = mediaCore
 	productMappingService, err := catalogmappingbootstrap.New(catalogmappingbootstrap.Dependencies{
-		Mappings:     c.ProductMappingRepo,
-		SKUMappings:  c.SKUMappingRepo,
-		Products:     c.ProductRepo,
-		SKUs:         c.ProductSKURepo,
-		Categories:   c.CategoryRepo,
-		Connections:  c.SiteConnectionService,
-		Media:        mediaCore,
-		Maintenance:  c.MaintenanceRepo,
-		NewProducts:  c.NewProductRepo,
-		PriceChanges: c.PriceChangeRepo,
+		Mappings:            c.ProductMappingRepo,
+		SKUMappings:         c.SKUMappingRepo,
+		Products:            c.ProductRepo,
+		SKUs:                c.ProductSKURepo,
+		Categories:          c.CategoryRepo,
+		Connections:         c.SiteConnectionService,
+		Media:               mediaCore,
+		Maintenance:         c.MaintenanceRepo,
+		NewProducts:         c.NewProductRepo,
+		PriceChanges:        c.PriceChangeRepo,
+		PriceChangeNotifier: mappingnotification.New(c.NotificationService),
 	})
 	if err != nil {
 		logger.Errorw("provider_init_product_mapping_failed", "error", err)

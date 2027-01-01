@@ -18,34 +18,36 @@ import (
 //   pricing.go       — 汇率与加价换算
 
 type Options struct {
-	Mappings     mappingcontract.MappingRepository
-	SKUMappings  mappingcontract.SKUMappingRepository
-	Products     mappingcontract.ProductRepository
-	SKUs         mappingcontract.SKURepository
-	Categories   mappingcontract.CategoryRepository
-	Connections  mappingcontract.ConnectionProvider
-	Media        mappingcontract.MediaRecorder
-	Transactions mappingcontract.UnitOfWork
-	Maintenance  mappingcontract.MaintenanceRepository
-	NewProducts  mappingcontract.UpstreamNewProductRepository
-	PriceChanges mappingcontract.PriceChangeRepository
+	Mappings            mappingcontract.MappingRepository
+	SKUMappings         mappingcontract.SKUMappingRepository
+	Products            mappingcontract.ProductRepository
+	SKUs                mappingcontract.SKURepository
+	Categories          mappingcontract.CategoryRepository
+	Connections         mappingcontract.ConnectionProvider
+	Media               mappingcontract.MediaRecorder
+	Transactions        mappingcontract.UnitOfWork
+	Maintenance         mappingcontract.MaintenanceRepository
+	NewProducts         mappingcontract.UpstreamNewProductRepository
+	PriceChanges        mappingcontract.PriceChangeRepository
+	PriceChangeNotifier mappingcontract.PriceChangeNotifier
 }
 
 // Service 承载本地商品与上游站点之间的映射用例。
 type Service struct {
-	mappings        mappingcontract.MappingRepository
-	skuMappings     mappingcontract.SKUMappingRepository
-	products        mappingcontract.ProductRepository
-	skus            mappingcontract.SKURepository
-	categories      mappingcontract.CategoryRepository
-	connections     mappingcontract.ConnectionProvider
-	media           mappingcontract.MediaRecorder
-	transactions    mappingcontract.UnitOfWork
-	categoryCreator mappingcontract.CategoryCreator
-	settings        mappingcontract.SettingsProvider
-	maintenance     mappingcontract.MaintenanceRepository
-	newProducts     mappingcontract.UpstreamNewProductRepository
-	priceChanges    mappingcontract.PriceChangeRepository
+	mappings            mappingcontract.MappingRepository
+	skuMappings         mappingcontract.SKUMappingRepository
+	products            mappingcontract.ProductRepository
+	skus                mappingcontract.SKURepository
+	categories          mappingcontract.CategoryRepository
+	connections         mappingcontract.ConnectionProvider
+	media               mappingcontract.MediaRecorder
+	transactions        mappingcontract.UnitOfWork
+	categoryCreator     mappingcontract.CategoryCreator
+	settings            mappingcontract.SettingsProvider
+	maintenance         mappingcontract.MaintenanceRepository
+	newProducts         mappingcontract.UpstreamNewProductRepository
+	priceChanges        mappingcontract.PriceChangeRepository
+	priceChangeNotifier mappingcontract.PriceChangeNotifier
 }
 
 func NewService(options Options) (*Service, error) {
@@ -53,17 +55,18 @@ func NewService(options Options) (*Service, error) {
 		return nil, mappingcontract.ErrMediaRecorderRequired
 	}
 	return &Service{
-		mappings:     options.Mappings,
-		skuMappings:  options.SKUMappings,
-		products:     options.Products,
-		skus:         options.SKUs,
-		categories:   options.Categories,
-		connections:  options.Connections,
-		media:        options.Media,
-		transactions: options.Transactions,
-		maintenance:  options.Maintenance,
-		newProducts:  options.NewProducts,
-		priceChanges: options.PriceChanges,
+		mappings:            options.Mappings,
+		skuMappings:         options.SKUMappings,
+		products:            options.Products,
+		skus:                options.SKUs,
+		categories:          options.Categories,
+		connections:         options.Connections,
+		media:               options.Media,
+		transactions:        options.Transactions,
+		maintenance:         options.Maintenance,
+		newProducts:         options.NewProducts,
+		priceChanges:        options.PriceChanges,
+		priceChangeNotifier: options.PriceChangeNotifier,
 	}, nil
 }
 

@@ -86,6 +86,12 @@ func BuildTestVariables(scene, locale string) map[string]interface{} {
 			"channel":         "USDT-TRC20",
 			"account":         "TXyz...abcd",
 		}
+	case constants.NotificationEventUpstreamPriceIncrease:
+		return map[string]interface{}{
+			"connection_id": "1",
+			"change_count":  "2",
+			"items_summary": buildNotificationTestPriceIncreaseItems(locale),
+		}
 	default:
 		return map[string]interface{}{
 			"alert_type":             alertTypeLabelByType(locale, constants.NotificationAlertTypeLowStockProducts),
@@ -120,6 +126,13 @@ func buildNotificationTestFulfillmentItems(locale string) string {
 		"1. ChatGPT Plus 代充 / 週期: 1個月 x1 [人工交付]",
 		"1. ChatGPT Plus Recharge / Cycle: 1 month x1 [Manual]",
 	)
+}
+
+func buildNotificationTestPriceIncreaseItems(locale string) string {
+	return strings.Join([]string{
+		localizedNotificationText(locale, "1. 商品 #101 SKU #201：100.00 → 120.00（+20.00，+20.00%）", "1. 商品 #101 SKU #201：100.00 → 120.00（+20.00，+20.00%）", "1. Product #101 SKU #201: 100.00 -> 120.00 (+20.00, +20.00%)"),
+		localizedNotificationText(locale, "2. 商品 #102 SKU #202：50.00 → 55.00（+5.00，+10.00%）", "2. 商品 #102 SKU #202：50.00 → 55.00（+5.00，+10.00%）", "2. Product #102 SKU #202: 50.00 -> 55.00 (+5.00, +10.00%)"),
+	}, "\n")
 }
 
 func buildNotificationTestInventoryItems(locale string) string {

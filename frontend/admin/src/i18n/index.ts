@@ -4126,6 +4126,7 @@ const messages = {
             exceptionAlert: '异常告警通知',
             ticketMessage: '工单提醒通知',
             withdrawRequestSubmitted: '提现申请待审核通知',
+            upstreamPriceIncrease: '上游价格上涨通知',
             exceptionThresholdHint: '异常告警阈值沿用“仪表盘规则”：低库存阈值、缺货商品阈值、待支付订单阈值、支付失败阈值。库存告警、通知巡检中的待支付和支付失败告警使用上方独立频率设置。',
           },
           restockBroadcast: {
@@ -9424,6 +9425,7 @@ const messages = {
             exceptionAlert: '異常告警通知',
             ticketMessage: '工單提醒通知',
             withdrawRequestSubmitted: '提現申請待審核通知',
+            upstreamPriceIncrease: '上游價格上漲通知',
             exceptionThresholdHint: '異常告警閾值沿用「儀表板規則」：低庫存閾值、缺貨商品閾值、待支付訂單閾值、支付失敗閾值。庫存告警、通知巡檢中的待支付和支付失敗告警使用上方獨立頻率設定。',
           },
           restockBroadcast: {
@@ -14722,6 +14724,7 @@ const messages = {
             exceptionAlert: 'Exception alerts',
             ticketMessage: 'Ticket updates',
             withdrawRequestSubmitted: 'Withdrawal awaiting review',
+            upstreamPriceIncrease: 'Upstream price increase alert',
             exceptionThresholdHint: 'Exception alert thresholds reuse Dashboard Rules: low stock, out-of-stock products, pending orders, and payment failures. Inventory alerts, pending and failed payment alerts in the notification scheduler use the independent frequency setting above.',
           },
           restockBroadcast: {
