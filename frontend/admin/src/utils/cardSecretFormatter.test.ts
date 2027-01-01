@@ -143,6 +143,19 @@ describe('applyTemplate', () => {
     expect(applyTemplate(rows, '{1}----{2}----{4}')[0]).toBe('alice----s3cret----alice@gmail.com')
   })
 
+  it('没有占位符的模板当连接符：整行按原列连接，而不是只输出连接符本身', () => {
+    expect(applyTemplate(rows, '--')).toEqual([
+      'alice--s3cret--AAABBB--alice@gmail.com',
+      'bob--hunter2',
+    ])
+    expect(applyTemplate(rows, '----')[0]).toBe('alice----s3cret----AAABBB----alice@gmail.com')
+    expect(applyTemplate(rows, ':')[0]).toBe('alice:s3cret:AAABBB:alice@gmail.com')
+  })
+
+  it('含有占位符时仍是整行模板，连接符只是字面量', () => {
+    expect(applyTemplate(rows, '{1}--{2}')[0]).toBe('alice--s3cret')
+  })
+
   it('只提取指定列，越界列输出为空串', () => {
     expect(applyTemplate(rows, '{3}')).toEqual(['AAABBB', ''])
     expect(applyTemplate(rows, '{1}')).toEqual(['alice', 'bob'])

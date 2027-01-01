@@ -217,6 +217,9 @@ const applyAndImport = () => {
               <code>{1}</code> <code>{2}</code> <code>{3}</code>
               {{ t('admin.cardSecrets.formatAssistant.templateHintSuffix') }}
             </p>
+            <p class="mt-1 text-xs text-muted-foreground">
+              {{ t('admin.cardSecrets.formatAssistant.templateSeparatorHint') }}
+            </p>
           </div>
         </div>
 

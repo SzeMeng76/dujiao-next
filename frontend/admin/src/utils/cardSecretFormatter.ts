@@ -181,13 +181,23 @@ export function parseSecretLines(text: string, options: ParseSecretLinesOptions 
   return { rows, delimiter: effectiveDelim, maxCols, dupCount, emptyCount, strippedLineNumbers, droppedTrailingEmptyColumns }
 }
 
-/** Rebuild each row from a template like `{1}----{2}`; empty template joins with `----`. */
+/**
+ * Rebuild each row from a template like `{1}----{2}`.
+ *
+ * A template with no `{n}` placeholder is treated as a separator instead:
+ * every column is joined with it (`--` -> `a--b--c`, empty -> `a----b----c`).
+ * Treating a bare separator as a literal template would reduce every row to
+ * just that separator, which is how `--` used to swallow the whole secret.
+ */
 export function applyTemplate(rows: string[][], template: string): string[] {
   const tpl = String(template || '').trim()
   if (tpl.length > CARD_SECRET_MAX_TEMPLATE_LEN) {
     throw new CardSecretFormatError('template-too-long')
   }
-  if (!tpl) return rows.map((cols) => cols.join('----'))
+  if (!tpl || !/\{\d+\}/.test(tpl)) {
+    const separator = tpl || '----'
+    return rows.map((cols) => cols.join(separator))
+  }
   return rows.map((cols) =>
     tpl.replace(/\{(\d+)\}/g, (_, n: string) => {
       const idx = Number(n) - 1
