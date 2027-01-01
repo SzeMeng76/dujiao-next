@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Sparkles } from 'lucide-vue-next'
 import { adminAPI } from '@/api/admin'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import FileInput from '@/components/FileInput.vue'
+import CardSecretFormatAssistant from './CardSecretFormatAssistant.vue'
 
 const props = defineProps<{
   modelValue: boolean
@@ -32,6 +34,17 @@ const batchForm = ref({
 const batchSubmitting = ref(false)
 const batchError = ref('')
 const batchSuccess = ref('')
+const showFormatAssistant = ref(false)
+
+const handleFormattedSecrets = (text: string) => {
+  batchForm.value.secrets = text
+}
+
+const handleFormattedImport = (text: string) => {
+  batchForm.value.secrets = text
+  showFormatAssistant.value = false
+  void handleBatchCreate()
+}
 
 // --- CSV import ---
 const importForm = ref({
@@ -156,7 +169,13 @@ const handleImport = async () => {
       <h2 class="text-lg font-semibold text-foreground mb-4">{{ t('admin.cardSecrets.batchTitle') }}</h2>
       <form class="space-y-4" @submit.prevent="handleBatchCreate">
         <div>
-          <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.cardSecrets.secretsLabel') }} *</label>
+          <div class="mb-1.5 flex items-center justify-between gap-2">
+            <label class="text-xs font-medium text-muted-foreground">{{ t('admin.cardSecrets.secretsLabel') }} *</label>
+            <Button type="button" size="sm" variant="outline" @click="showFormatAssistant = true">
+              <Sparkles class="mr-1.5 h-3.5 w-3.5" />
+              {{ t('admin.cardSecrets.formatAssistant.open') }}
+            </Button>
+          </div>
           <Textarea v-model="batchForm.secrets" rows="6" :placeholder="t('admin.cardSecrets.secretsPlaceholder')" />
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -243,4 +262,10 @@ const handleImport = async () => {
       </form>
     </div>
   </div>
+  <CardSecretFormatAssistant
+    v-model="showFormatAssistant"
+    :initial-text="batchForm.secrets"
+    @apply="handleFormattedSecrets"
+    @apply-and-import="handleFormattedImport"
+  />
 </template>
